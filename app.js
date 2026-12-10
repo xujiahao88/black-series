@@ -40,7 +40,8 @@
     standalone: [
       { name: "动力煤周度图表 · thermal-coal", url: "https://xujiahao88.github.io/thermal-coal/" },
       { name: "微信来件摘要 · wechat-file-digest", url: "https://wechat-file-digest.app.workbuddy.host/?sharecode=UTWGDE6BUP" },
-      { name: "墨菲技术分析平台 · 9品种18合约", url: "https://xuantie-murphy-futures.app.workbuddy.host/?sharecode=6E37F32OCI" }
+      { name: "墨菲技术分析平台 · 9品种18合约", url: "https://xuantie-murphy-futures.app.workbuddy.host/?sharecode=6E37F32OCI" },
+      { name: "玻璃纯碱产量预测", url: "https://glass-soda-forecast.app.workbuddy.host/?sharecode=Q722FGIVHO" }
     ]
   };
 
