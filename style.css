@@ -724,12 +724,12 @@ body {
 .se-ybtn.on { color: var(--text); font-weight: 600; border-color: var(--border-hard, #d0d6dc); }
 .se-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
 .se-box { position: relative; width: 100%; }
-svg.se-svg { width: 100%; height: 240px; display: block; touch-action: none; }
-.se-grid { stroke: #edf0f2; stroke-width: 1; }
-.se-axis { fill: var(--text-3); font-size: 10.5px; }
-.se-line { fill: none; stroke-width: 1.9; stroke-linejoin: round; stroke-linecap: round; }
+svg.se-svg { width: 8.5cm; height: 5.5cm; max-width: 100%; display: block; margin: 0 auto; touch-action: none; }
+.se-grid { stroke: #edf0f2; stroke-width: 1.2; }
+.se-axis { fill: var(--text-3); font-size: 24px; }
+.se-line { fill: none; stroke-width: 1pt; vector-effect: non-scaling-stroke; stroke-linejoin: round; stroke-linecap: round; }
 .se-hover { stroke: #9aa5b1; stroke-width: 1; stroke-dasharray: 3 3; }
-.se-dotpt { stroke: #fff; stroke-width: 1.5; }
+.se-dotpt { stroke: #fff; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
 .se-tip { position: absolute; pointer-events: none; z-index: 6; background: rgba(23,26,31,.94);
   color: #fff; border-radius: 6px; padding: 7px 9px; font-size: 11.5px; line-height: 1.55;
   min-width: 118px; box-shadow: 0 4px 14px rgba(0,0,0,.18); opacity: 0; transition: opacity .1s; }
