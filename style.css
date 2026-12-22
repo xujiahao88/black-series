@@ -706,3 +706,42 @@ body {
 ::-webkit-scrollbar-thumb { background: #cfd6dd; border-radius: 5px; border: 2px solid var(--bg); }
 ::-webkit-scrollbar-thumb:hover { background: #b4bec9; }
 .sidebar::-webkit-scrollbar-thumb { border-color: var(--bg-side); }
+
+
+
+/* ============================================================
+ * 仓单/持仓季节性图（品种页内嵌模块）
+ * ============================================================ */
+.se-chart { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border); }
+.se-chart:first-of-type { margin-top: 6px; border-top: none; padding-top: 0; }
+.se-chart-title { font-size: 13.5px; font-weight: 700; color: var(--text); margin-bottom: 6px; }
+.se-chart-title .se-unit { font-size: 11px; color: var(--text-3); font-weight: 400; margin-left: 6px; }
+.se-years { display: flex; gap: 4px; flex-wrap: wrap; margin: 4px 0 7px; }
+.se-ybtn { border: 1px solid var(--border); background: var(--card-alt, #fafbfc); color: var(--text-3);
+  border-radius: 4px; padding: 2px 8px; font-size: 11px; cursor: pointer; transition: .12s;
+  display: inline-flex; align-items: center; gap: 4px; }
+.se-ybtn:hover { border-color: var(--accent-line, #2d7a9e); }
+.se-ybtn.on { color: var(--text); font-weight: 600; border-color: var(--border-hard, #d0d6dc); }
+.se-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+.se-box { position: relative; width: 100%; }
+svg.se-svg { width: 100%; height: 240px; display: block; touch-action: none; }
+.se-grid { stroke: #edf0f2; stroke-width: 1; }
+.se-axis { fill: var(--text-3); font-size: 10.5px; }
+.se-line { fill: none; stroke-width: 1.9; stroke-linejoin: round; stroke-linecap: round; }
+.se-hover { stroke: #9aa5b1; stroke-width: 1; stroke-dasharray: 3 3; }
+.se-dotpt { stroke: #fff; stroke-width: 1.5; }
+.se-tip { position: absolute; pointer-events: none; z-index: 6; background: rgba(23,26,31,.94);
+  color: #fff; border-radius: 6px; padding: 7px 9px; font-size: 11.5px; line-height: 1.55;
+  min-width: 118px; box-shadow: 0 4px 14px rgba(0,0,0,.18); opacity: 0; transition: opacity .1s; }
+.se-tip.show { opacity: 1; }
+.se-tip-d { font-weight: 700; border-bottom: 1px solid rgba(255,255,255,.2); padding-bottom: 3px; margin-bottom: 3px; }
+.se-tip-row { display: flex; justify-content: space-between; gap: 14px; }
+.se-tip-row .se-dot { width: 7px; height: 7px; margin-right: 5px; }
+.se-table { width: 100%; border-collapse: collapse; margin-top: 9px; font-size: 12px; }
+.se-table th { background: var(--card-alt, #fafbfc); color: var(--text-2); font-weight: 600;
+  padding: 5px 8px; text-align: right; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+.se-table th:first-child { text-align: left; }
+.se-table td { padding: 5px 8px; text-align: right; border-bottom: 1px solid #eef0f2; }
+.se-table td:first-child { text-align: left; color: var(--text-2); }
+.se-table tr:last-child td { border-bottom: none; }
+.se-big { font-size: 14px; font-weight: 700; color: var(--text); }
