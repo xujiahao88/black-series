@@ -26,7 +26,8 @@
     { id: "demand",    name: "需求端",     index: "03" },
     { id: "inventory", name: "库存",       index: "04" },
     { id: "profit",    name: "利润与成本", index: "05" },
-    { id: "facts",     name: "已核实消息", index: "06" }
+    { id: "facts",     name: "已核实消息", index: "06" },
+    { id: "seasonal", name: "仓单/持仓季节性图", index: "08" }
   ];
 
   /* 外部数据源链接：从工作台一键跳转至原始站点（不抓取、不内嵌数据） */
@@ -340,11 +341,13 @@
         ${factsHtml}
       </div>
 
+      ${seasonalSection(p)}
       ${srcLinkCard(p)}
 
       <div class="disclaimer">${esc(D.meta.disclaimer)}</div>`;
 
     bindChips();
+    bindSeasonal();
   }
 
   /* 外部数据源链接卡片（品种页底部，对应品种有 SOURCE_LINKS 时显示） */
@@ -461,7 +464,156 @@
   }
 
 
-function priceBar(p, R) {
+
+  /* ============================================================
+   * 仓单 / 持仓季节性图（数据来自 seasonal.js → window.SEASONAL_DATA）
+   * 原生 SVG，多年份叠加；年份按钮切换 + hover 显示各年同期值；
+   * 末尾附最新数据表（数据日期/数值/日环比/周环比 由下方 latest 给出）。
+   * 纯字符串生成，保证在无 DOM 的校验环境下也能渲染。
+   * ============================================================ */
+  var SE_PALETTE = ["#c0392b","#e67e22","#d4a017","#7f8c2b","#1e8449","#138a8a",
+    "#2d7a9e","#3b5b9e","#6c4bb0","#a04a9e","#b0567a","#8a6d3b"];
+  var SE_W = 1000, SE_H = 250, SE_ML = 58, SE_MR = 14, SE_MT = 12, SE_MB = 26;
+  function seColor(year) { return SE_PALETTE[(+year) % SE_PALETTE.length]; }
+  function seFmt(n) {
+    if (n === null || n === undefined || isNaN(n)) return "—";
+    var a = Math.abs(n);
+    if (a >= 100000) return Math.round(n).toLocaleString("zh-CN");
+    if (a >= 1000) return n.toLocaleString("zh-CN", { maximumFractionDigits: 0 });
+    return (Math.round(n * 100) / 100).toLocaleString("zh-CN");
+  }
+  function sePct(n) { if (n===null||n===undefined||isNaN(n)) return "—"; return (n>0?"+":"")+n.toFixed(2)+"%"; }
+  function seCls(n) { return n>0?"up":(n<0?"down":"flat"); }
+  function seSignAbs(n) { return (n>0?"+":"")+seFmt(n); }
+  function seMonth(idx) {
+    var cum=[0,31,59,90,120,151,181,212,243,273,304,334,365];
+    for (var m=1;m<=12;m++){ if (idx<cum[m]) return m+"月"; }
+    return "12月";
+  }
+  function seTable(c) {
+    var l = c.latest;
+    if (!l) return "";
+    return '<table class="se-table"><thead><tr><th>数据日期</th><th>数据值</th><th>日环比</th><th>周环比</th></tr></thead><tbody><tr>'+
+      '<td>'+esc(l.date)+'</td>'+
+      '<td class="se-big">'+seFmt(l.value)+' <span class="se-unit">'+esc(l.unit||"")+'</span></td>'+
+      '<td class="'+seCls(l.dodAbs)+'">'+(l.dodAbs===null?"—":seSignAbs(l.dodAbs)+" / "+sePct(l.dodPct))+'</td>'+
+      '<td class="'+seCls(l.wowAbs)+'">'+(l.wowAbs===null?"—":seSignAbs(l.wowAbs)+" / "+sePct(l.wowPct))+'</td>'+
+      '</tr></tbody></table>';
+  }
+  function seasonalSection(p) {
+    var SD = window.SEASONAL_DATA;
+    if (!SD || !SD[p.id]) return "";
+    var blk = SD[p.id];
+    if (!blk || !blk.charts || !blk.charts.length) return "";
+    var html = '<div class="card section-anchor" id="s-seasonal">'+
+      '<div class="card-head"><div class="card-title">仓单 / 持仓季节性图</div>'+
+      '<span class="card-index">08</span>'+
+      '<span class="badge neutral" style="margin-left:auto">Wind · 月-日叠加 · '+blk.charts.length+' 图</span></div>'+
+      '<div class="note-line">每条线代表一个年份；点上方年份按钮切换显示（默认近 5 年），鼠标悬停可查看各年同期数值。横轴为月-日，纵轴为该指标数值。</div>';
+    blk.charts.forEach(function(c, ci) {
+      var yrs = c.series.map(function(s){ return s.year; });
+      var def = yrs.slice(-5);
+      var vals = [];
+      c.series.forEach(function(s){ s.data.forEach(function(v){ if(v!==null&&!isNaN(v)) vals.push(v); }); });
+      if (!vals.length) return;
+      var vmin = Math.min.apply(null, vals), vmax = Math.max.apply(null, vals);
+      if (vmin === vmax) { vmin -= 1; vmax += 1; }
+      var pad = (vmax - vmin) * 0.08; vmin -= pad; vmax += pad;
+      var X = function(i){ return SE_ML + i/365*(SE_W-SE_ML-SE_MR); };
+      var Y = function(v){ return SE_MT+(vmax-v)/(vmax-vmin)*(SE_H-SE_MT-SE_MB); };
+      var svgs = ['<svg class="se-svg" viewBox="0 0 '+SE_W+' '+SE_H+'" preserveAspectRatio="none">'];
+      for (var gi=0; gi<=4; gi++) {
+        var vy=vmin+(vmax-vmin)*gi/4, py=Y(vy);
+        svgs.push('<line class="se-grid" x1="'+SE_ML+'" y1="'+py+'" x2="'+(SE_W-SE_MR)+'" y2="'+py+'"/>');
+        svgs.push('<text class="se-axis" x="'+(SE_ML-6)+'" y="'+(py+3.5)+'" text-anchor="end">'+seFmt(vy)+'</text>');
+      }
+      var mcum=[0,31,59,90,120,151,181,212,243,273,304,334];
+      for (var m=1;m<=12;m++) {
+        var px=X(mcum[m-1]);
+        svgs.push('<line class="se-grid" x1="'+px+'" y1="'+SE_MT+'" x2="'+px+'" y2="'+(SE_H-SE_MB)+'"/>');
+        svgs.push('<text class="se-axis" x="'+px+'" y="'+(SE_H-SE_MB+13)+'" text-anchor="middle">'+m+'月</text>');
+      }
+      c.series.forEach(function(s) {
+        var pts=[];
+        s.data.forEach(function(v,i){ if(v!==null&&!isNaN(v)) pts.push(X(i)+","+Y(v)); });
+        if (pts.length>1) {
+          var on = def.indexOf(s.year)>=0;
+          svgs.push('<polyline class="se-line" data-year="'+s.year+'" stroke="'+seColor(s.year)+
+            '" points="'+pts.join(" ")+'" style="display:'+(on?"":"none")+'"/>');
+        }
+      });
+      svgs.push('<line class="se-hover" x1="0" y1="'+SE_MT+'" x2="0" y2="'+(SE_H-SE_MB)+'" style="display:none"/>');
+      svgs.push('<g class="se-dots"></g>');
+      svgs.push('<rect class="se-hit" x="'+SE_ML+'" y="'+SE_MT+'" width="'+(SE_W-SE_ML-SE_MR)+'" height="'+(SE_H-SE_MT-SE_MB)+'" fill="transparent"/>');
+      svgs.push('</svg>');
+      var btns = yrs.map(function(yr) {
+        var on = def.indexOf(yr)>=0;
+        return '<button class="se-ybtn '+(on?"on":"")+'" data-ci="'+ci+'" data-year="'+yr+'">'+
+          '<span class="se-dot" style="background:'+seColor(yr)+(on?"":";opacity:.3")+'"></span>'+yr+'</button>';
+      }).join("");
+      html += '<div class="se-chart" data-ci="'+ci+'" data-vmin="'+vmin+'" data-vmax="'+vmax+'">'+
+        '<div class="se-chart-title">'+esc(c.title)+' <span class="se-unit">'+esc(c.unit)+'</span></div>'+
+        '<div class="se-years">'+btns+'</div>'+
+        '<div class="se-box">'+svgs.join("")+'<div class="se-tip"></div></div>'+
+        seTable(c)+
+        '</div>';
+    });
+    html += '</div>';
+    return html;
+  }
+  function bindSeasonal() {
+    if (!document.querySelectorAll) return;
+    var SD = window.SEASONAL_DATA;
+    var route = (typeof location!=="undefined" && location.hash||"").replace("#/","");
+    var blk = SD && SD[route] ? SD[route] : null;
+    document.querySelectorAll(".se-ybtn").forEach(function(btn) {
+      btn.onclick = function() {
+        var ci=btn.getAttribute("data-ci"), yr=btn.getAttribute("data-year");
+        var on=btn.classList.toggle("on");
+        var dot=btn.querySelector(".se-dot"); if (dot) dot.style.opacity=on?"1":".3";
+        var chart=document.querySelector('.se-chart[data-ci="'+ci+'"]');
+        if (chart) { var line=chart.querySelector('.se-line[data-year="'+yr+'"]'); if (line) line.style.display=on?"":"none"; }
+      };
+    });
+    document.querySelectorAll(".se-chart").forEach(function(chart) {
+      var svg=chart.querySelector(".se-svg"), hit=chart.querySelector(".se-hit"),
+          hover=chart.querySelector(".se-hover"), dots=chart.querySelector(".se-dots"),
+          tip=chart.querySelector(".se-tip");
+      if (!svg||!hit||!hover||!dots||!tip) return;
+      var ci=+chart.getAttribute("data-ci");
+      var vmin=+chart.getAttribute("data-vmin"), vmax=+chart.getAttribute("data-vmax");
+      var Y=function(v){ return SE_MT+(vmax-v)/(vmax-vmin)*(SE_H-SE_MT-SE_MB); };
+      hit.addEventListener("mousemove", function(e) {
+        var r=svg.getBoundingClientRect();
+        var ratio=(e.clientX-r.left)/r.width;
+        var idx=Math.max(0,Math.min(365,Math.round(ratio*365)));
+        var px=SE_ML+idx/365*(SE_W-SE_ML-SE_MR);
+        hover.setAttribute("x1",px); hover.setAttribute("x2",px); hover.style.display="";
+        var rows=[], dotsHtml="";
+        if (blk && blk.charts[ci]) {
+          blk.charts[ci].series.forEach(function(s) {
+            var line=chart.querySelector('.se-line[data-year="'+s.year+'"]');
+            if (!line || line.style.display==="none") return;
+            var v=s.data[idx];
+            if (v===null||v===undefined||isNaN(v)) return;
+            rows.push('<div class="se-tip-row"><span><span class="se-dot" style="background:'+seColor(s.year)+'"></span>'+s.year+'</span><span>'+seFmt(v)+'</span></div>');
+            dotsHtml += '<circle class="se-dotpt" cx="'+px+'" cy="'+Y(v)+'" r="3.4" fill="'+seColor(s.year)+'"/>';
+          });
+        }
+        dots.innerHTML=dotsHtml;
+        var axis = blk && blk.axis ? blk.axis[idx] : null;
+        tip.innerHTML='<div class="se-tip-d">'+(axis?axis.replace("-","/"):seMonth(idx))+'</div>'+(rows.join("")||'<div style="color:#bbb">无数据</div>');
+        tip.classList.add("show");
+        var left=Math.min(Math.max(e.clientX-r.left+12,0), r.width-140);
+        tip.style.left=left+"px"; tip.style.top="6px";
+      });
+      hit.addEventListener("mouseleave", function() {
+        hover.style.display="none"; dots.innerHTML=""; tip.classList.remove("show");
+      });
+    });
+  }
+
+  function priceBar(p, R) {
     const W = 880, H = 92, PAD = 54;
     const x = (v) => PAD + ((v - R.low) / (R.high - R.low)) * (W - PAD * 2);
     const y = 48;
