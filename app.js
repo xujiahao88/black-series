@@ -471,11 +471,21 @@
    * 末尾附最新数据表（数据日期/数值/日环比/周环比 由下方 latest 给出）。
    * 纯字符串生成，保证在无 DOM 的校验环境下也能渲染。
    * ============================================================ */
-  /* 近5年(2022-2026)=索引6/7/8/9/10 = 紫/红/绿/橙/蓝，五色高区分；按年份%12固定，跨图一致 */
-  var SE_PALETTE = ["#17becf","#e377c2","#8c564b","#003366","#bcbd22","#7f7f7f",
-    "#9467bd","#d62728","#2ca02c","#ff7f0e","#1f77b4","#a50f15"];
-  var SE_W = 1000, SE_H = 250, SE_ML = 58, SE_MR = 14, SE_MT = 12, SE_MB = 26;
-  function seColor(year) { return SE_PALETTE[(+year) % SE_PALETTE.length]; }
+  /* 配色：离现在从近到远依次 红255,0,0 / 橙247,150,70 / 深褐99,37,35 / 深蓝0,32,96 / 青蓝0,176,240；按距今 DIST%5 循环，跨图同年份同色 */
+  var SE_COLORS = ["#ff0000","#f79646","#632523","#002060","#00b0f0"];
+  var SE_BASE_YEAR = 0;
+  function seBaseYear() {
+    if (SE_BASE_YEAR) return SE_BASE_YEAR;
+    var mx = 0, SD = window.SEASONAL_DATA;
+    if (SD) Object.keys(SD).forEach(function(pid){
+      var b = SD[pid]; if (!b || !b.charts) return;
+      b.charts.forEach(function(c){ (c.series||[]).forEach(function(s){ var y=+s.year; if(y>mx) mx=y; }); });
+    });
+    SE_BASE_YEAR = mx || 2026;
+    return SE_BASE_YEAR;
+  }
+  var SE_W = 850, SE_H = 550, SE_ML = 128, SE_MR = 18, SE_MT = 28, SE_MB = 52;
+  function seColor(year) { var d = seBaseYear() - (+year); if (d < 0) d = 0; return SE_COLORS[d % SE_COLORS.length]; }
   function seFmt(n) {
     if (n === null || n === undefined || isNaN(n)) return "—";
     var a = Math.abs(n);
@@ -540,13 +550,13 @@
       for (var gi=0; gi<=4; gi++) {
         var vy=vmin+(vmax-vmin)*gi/4, py=Y(vy);
         svgs.push('<line class="se-grid se-yline" x1="'+SE_ML+'" y1="'+py+'" x2="'+(SE_W-SE_MR)+'" y2="'+py+'"/>');
-        svgs.push('<text class="se-axis se-ylabel" x="'+(SE_ML-6)+'" y="'+(py+3.5)+'" text-anchor="end">'+seFmt(vy)+'</text>');
+        svgs.push('<text class="se-axis se-ylabel" x="'+(SE_ML-8)+'" y="'+(py+8)+'" text-anchor="end">'+seFmt(vy)+'</text>');
       }
       var mcum=[0,31,59,90,120,151,181,212,243,273,304,334];
       for (var m=1;m<=12;m++) {
         var px=X(mcum[m-1]);
         svgs.push('<line class="se-grid" x1="'+px+'" y1="'+SE_MT+'" x2="'+px+'" y2="'+(SE_H-SE_MB)+'"/>');
-        svgs.push('<text class="se-axis" x="'+px+'" y="'+(SE_H-SE_MB+13)+'" text-anchor="middle">'+m+'月</text>');
+        svgs.push('<text class="se-axis" x="'+px+'" y="'+(SE_H-SE_MB+18)+'" text-anchor="middle">'+m+'月</text>');
       }
       c.series.forEach(function(s) {
         var pts=[];
@@ -591,7 +601,7 @@
     for (var gi=0; gi<=4; gi++) {
       var vy=vmin+(vmax-vmin)*gi/4, py=Y(vy);
       if (ylines[gi]) { ylines[gi].setAttribute('y1',py); ylines[gi].setAttribute('y2',py); }
-      if (ylabels[gi]) { ylabels[gi].setAttribute('y',py+3.5); ylabels[gi].textContent=seFmt(vy); }
+      if (ylabels[gi]) { ylabels[gi].setAttribute('y',py+8); ylabels[gi].textContent=seFmt(vy); }
     }
     c.series.forEach(function(s) {
       var line = chart.querySelector ? chart.querySelector('.se-line[data-year="'+s.year+'"]') : null;
@@ -674,7 +684,7 @@
             var v=s.data[idx];
             if (v===null||v===undefined||isNaN(v)) return;
             rows.push('<div class="se-tip-row"><span><span class="se-dot" style="background:'+seColor(s.year)+'"></span>'+s.year+'</span><span>'+seFmt(v)+'</span></div>');
-            dotsHtml += '<circle class="se-dotpt" cx="'+px+'" cy="'+Y(v)+'" r="3.4" fill="'+seColor(s.year)+'"/>';
+            dotsHtml += '<circle class="se-dotpt" cx="'+px+'" cy="'+Y(v)+'" r="5" fill="'+seColor(s.year)+'"/>';
           });
         }
         dots.innerHTML=dotsHtml;
