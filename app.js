@@ -501,6 +501,23 @@
       '<td class="'+seCls(l.wowAbs)+'">'+(l.wowAbs===null?"—":seSignAbs(l.wowAbs)+" / "+sePct(l.wowPct))+'</td>'+
       '</tr></tbody></table>';
   }
+  /* 计算指定年份集合的值域（分位数裁剪极端值，避免早年异常值压扁近5年） */
+  function seRange(c, years) {
+    var vals = [];
+    c.series.forEach(function(s) {
+      if (years.indexOf(s.year) < 0) return;
+      s.data.forEach(function(v) { if (v !== null && v !== undefined && !isNaN(v)) vals.push(v); });
+    });
+    if (!vals.length) return null;
+    vals.sort(function(a, b) { return a - b; });
+    var lo = vals[Math.floor(vals.length * 0.01)];
+    var hi = vals[Math.floor(vals.length * 0.99)];
+    if (lo === hi) { lo -= 1; hi += 1; }
+    var pad = (hi - lo) * 0.06;
+    var newLo = (lo >= 0 && pad > lo) ? 0 : lo - pad;
+    return { lo: newLo, hi: hi + pad };
+  }
+
   function seasonalSection(p) {
     var SD = window.SEASONAL_DATA;
     if (!SD || !SD[p.id]) return "";
@@ -510,23 +527,20 @@
       '<div class="card-head"><div class="card-title">仓单 / 持仓季节性图</div>'+
       '<span class="card-index">08</span>'+
       '<span class="badge neutral" style="margin-left:auto">Wind · 月-日叠加 · '+blk.charts.length+' 图</span></div>'+
-      '<div class="note-line">每条线代表一个年份；点上方年份按钮切换显示（默认近 5 年），鼠标悬停可查看各年同期数值。横轴为月-日，纵轴为该指标数值。</div>';
+      '<div class="note-line">每条线代表一个年份；点年份按钮切换显示（默认近 5 年，坐标轴随显示年份自动调整），鼠标悬停查看各年同期数值。</div>';
     blk.charts.forEach(function(c, ci) {
       var yrs = c.series.map(function(s){ return s.year; });
       var def = yrs.slice(-5);
-      var vals = [];
-      c.series.forEach(function(s){ s.data.forEach(function(v){ if(v!==null&&!isNaN(v)) vals.push(v); }); });
-      if (!vals.length) return;
-      var vmin = Math.min.apply(null, vals), vmax = Math.max.apply(null, vals);
-      if (vmin === vmax) { vmin -= 1; vmax += 1; }
-      var pad = (vmax - vmin) * 0.08; vmin -= pad; vmax += pad;
+      var rg = seRange(c, def);
+      if (!rg) return;
+      var vmin = rg.lo, vmax = rg.hi;
       var X = function(i){ return SE_ML + i/365*(SE_W-SE_ML-SE_MR); };
       var Y = function(v){ return SE_MT+(vmax-v)/(vmax-vmin)*(SE_H-SE_MT-SE_MB); };
       var svgs = ['<svg class="se-svg" viewBox="0 0 '+SE_W+' '+SE_H+'" preserveAspectRatio="none">'];
       for (var gi=0; gi<=4; gi++) {
         var vy=vmin+(vmax-vmin)*gi/4, py=Y(vy);
-        svgs.push('<line class="se-grid" x1="'+SE_ML+'" y1="'+py+'" x2="'+(SE_W-SE_MR)+'" y2="'+py+'"/>');
-        svgs.push('<text class="se-axis" x="'+(SE_ML-6)+'" y="'+(py+3.5)+'" text-anchor="end">'+seFmt(vy)+'</text>');
+        svgs.push('<line class="se-grid se-yline" x1="'+SE_ML+'" y1="'+py+'" x2="'+(SE_W-SE_MR)+'" y2="'+py+'"/>');
+        svgs.push('<text class="se-axis se-ylabel" x="'+(SE_ML-6)+'" y="'+(py+3.5)+'" text-anchor="end">'+seFmt(vy)+'</text>');
       }
       var mcum=[0,31,59,90,120,151,181,212,243,273,304,334];
       for (var m=1;m<=12;m++) {
@@ -536,7 +550,7 @@
       }
       c.series.forEach(function(s) {
         var pts=[];
-        s.data.forEach(function(v,i){ if(v!==null&&!isNaN(v)) pts.push(X(i)+","+Y(v)); });
+        s.data.forEach(function(v,i){ if(v!==null&&v!==undefined&&!isNaN(v)) pts.push(X(i)+","+Y(v)); });
         if (pts.length>1) {
           var on = def.indexOf(s.year)>=0;
           svgs.push('<polyline class="se-line" data-year="'+s.year+'" stroke="'+seColor(s.year)+
@@ -556,43 +570,105 @@
         '<div class="se-chart-title">'+esc(c.title)+' <span class="se-unit">'+esc(c.unit)+'</span></div>'+
         '<div class="se-years">'+btns+'</div>'+
         '<div class="se-box">'+svgs.join("")+'<div class="se-tip"></div></div>'+
-        seTable(c)+
-        '</div>';
+        seTable(c)+'</div>';
     });
     html += '</div>';
     return html;
   }
+
+  /* 年份切换后，按当前显示年份重算坐标并原地重绘 Y 轴与折线 */
+  function seRedraw(chart, c, shownYears) {
+    if (!chart || !c || !shownYears.length) return;
+    var rg = seRange(c, shownYears);
+    if (!rg) return;
+    var vmin=rg.lo, vmax=rg.hi;
+    chart.setAttribute('data-vmin', vmin);
+    chart.setAttribute('data-vmax', vmax);
+    var X = function(i){ return SE_ML + i/365*(SE_W-SE_ML-SE_MR); };
+    var Y = function(v){ return SE_MT+(vmax-v)/(vmax-vmin)*(SE_H-SE_MT-SE_MB); };
+    var ylines = chart.querySelectorAll ? chart.querySelectorAll('.se-yline') : [];
+    var ylabels = chart.querySelectorAll ? chart.querySelectorAll('.se-ylabel') : [];
+    for (var gi=0; gi<=4; gi++) {
+      var vy=vmin+(vmax-vmin)*gi/4, py=Y(vy);
+      if (ylines[gi]) { ylines[gi].setAttribute('y1',py); ylines[gi].setAttribute('y2',py); }
+      if (ylabels[gi]) { ylabels[gi].setAttribute('y',py+3.5); ylabels[gi].textContent=seFmt(vy); }
+    }
+    c.series.forEach(function(s) {
+      var line = chart.querySelector ? chart.querySelector('.se-line[data-year="'+s.year+'"]') : null;
+      if (!line) return;
+      var pts=[];
+      s.data.forEach(function(v,i){ if(v!==null&&v!==undefined&&!isNaN(v)) pts.push(X(i)+','+Y(v)); });
+      if (pts.length>1) line.setAttribute('points', pts.join(' '));
+    });
+  }
+
   function bindSeasonal() {
     if (!document.querySelectorAll) return;
     var SD = window.SEASONAL_DATA;
     var route = (typeof location!=="undefined" && location.hash||"").replace("#/","");
     var blk = SD && SD[route] ? SD[route] : null;
+
     document.querySelectorAll(".se-ybtn").forEach(function(btn) {
       btn.onclick = function() {
         var ci=btn.getAttribute("data-ci"), yr=btn.getAttribute("data-year");
         var on=btn.classList.toggle("on");
         var dot=btn.querySelector(".se-dot"); if (dot) dot.style.opacity=on?"1":".3";
         var chart=document.querySelector('.se-chart[data-ci="'+ci+'"]');
-        if (chart) { var line=chart.querySelector('.se-line[data-year="'+yr+'"]'); if (line) line.style.display=on?"":"none"; }
+        if (!chart) return;
+        var line=chart.querySelector('.se-line[data-year="'+yr+'"]');
+        if (line) line.style.display=on?"":"none";
+        if (blk && blk.charts[ci]) {
+          var shown=[];
+          chart.querySelectorAll('.se-ybtn.on').forEach(function(b){ shown.push(b.getAttribute('data-year')); });
+          if (!shown.length) shown=[yr];
+          seRedraw(chart, blk.charts[ci], shown);
+        }
       };
     });
+
     document.querySelectorAll(".se-chart").forEach(function(chart) {
       var svg=chart.querySelector(".se-svg"), hit=chart.querySelector(".se-hit"),
           hover=chart.querySelector(".se-hover"), dots=chart.querySelector(".se-dots"),
           tip=chart.querySelector(".se-tip");
       if (!svg||!hit||!hover||!dots||!tip) return;
       var ci=+chart.getAttribute("data-ci");
-      var vmin=+chart.getAttribute("data-vmin"), vmax=+chart.getAttribute("data-vmax");
-      var Y=function(v){ return SE_MT+(vmax-v)/(vmax-vmin)*(SE_H-SE_MT-SE_MB); };
+      var Y=function(v){
+        var lo=+chart.getAttribute('data-vmin'), hi=+chart.getAttribute('data-vmax');
+        return SE_MT+(hi-v)/(hi-lo)*(SE_H-SE_MT-SE_MB);
+      };
+      function shownYears() {
+        var a=[];
+        chart.querySelectorAll('.se-ybtn.on').forEach(function(b){ a.push(b.getAttribute('data-year')); });
+        return a;
+      }
+      function hasVal(i) {
+        if (!blk||!blk.charts[ci]) return false;
+        var shown=shownYears();
+        return blk.charts[ci].series.some(function(s){
+          if (shown.indexOf(s.year)<0) return false;
+          return s.data[i]!==null && s.data[i]!==undefined && !isNaN(s.data[i]);
+        });
+      }
       hit.addEventListener("mousemove", function(e) {
         var r=svg.getBoundingClientRect();
         var ratio=(e.clientX-r.left)/r.width;
-        var idx=Math.max(0,Math.min(365,Math.round(ratio*365)));
+        var svgx=ratio*SE_W;
+        var idx=Math.max(0,Math.min(365,Math.round((svgx-SE_ML)/(SE_W-SE_ML-SE_MR)*365)));
+        if (!hasVal(idx)) {
+          var found=-1;
+          for (var d=1; d<=7 && found<0; d++) {
+            if (idx-d>=0 && hasVal(idx-d)) { found=idx-d; break; }
+            if (idx+d<=365 && hasVal(idx+d)) { found=idx+d; break; }
+          }
+          if (found>=0) idx=found;
+        }
         var px=SE_ML+idx/365*(SE_W-SE_ML-SE_MR);
         hover.setAttribute("x1",px); hover.setAttribute("x2",px); hover.style.display="";
         var rows=[], dotsHtml="";
         if (blk && blk.charts[ci]) {
+          var shown=shownYears();
           blk.charts[ci].series.forEach(function(s) {
+            if (shown.indexOf(s.year)<0) return;
             var line=chart.querySelector('.se-line[data-year="'+s.year+'"]');
             if (!line || line.style.display==="none") return;
             var v=s.data[idx];
