@@ -716,21 +716,23 @@ body {
 .se-chart:first-of-type { margin-top: 6px; border-top: none; padding-top: 0; }
 .se-chart-title { font-size: 13.5px; font-weight: 700; color: var(--text); margin-bottom: 6px; }
 .se-chart-title .se-unit { font-size: 11px; color: var(--text-3); font-weight: 400; margin-left: 6px; }
-.se-years { display: flex; gap: 4px; flex-wrap: wrap; margin: 4px 0 7px; }
-.se-ybtn { border: 1px solid var(--border); background: var(--card-alt, #fafbfc); color: var(--text-3);
-  border-radius: 4px; padding: 2px 8px; font-size: 11px; cursor: pointer; transition: .12s;
-  display: inline-flex; align-items: center; gap: 4px; }
-.se-ybtn:hover { border-color: var(--accent-line, #2d7a9e); }
-.se-ybtn.on { color: var(--text); font-weight: 600; border-color: var(--border-hard, #d0d6dc); }
-.se-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+/* 图例：模板 legendPos=t、9pt、tx1 灰(#595959)，横线 + 年份（保留按钮切换交互） */
+.se-years { display: flex; gap: 18px; flex-wrap: wrap; margin: 4px 0 7px; }
+.se-ybtn { border: none; background: transparent; color: #595959; padding: 2px 2px;
+  font-size: 14px; cursor: pointer; transition: .12s;
+  display: inline-flex; align-items: center; gap: 7px; }
+.se-ybtn:hover { color: #002060; }
+.se-ybtn.on { color: #595959; font-weight: 600; }
+.se-dot { width: 24px; height: 2.5px; border-radius: 0; display: inline-block; }
+.se-tip-row .se-dot { width: 7px; height: 7px; border-radius: 50%; margin-right: 5px; }
 .se-box { position: relative; width: 100%; }
 svg.se-svg { width: 8.5cm; height: 5.5cm; max-width: 100%; display: block; margin: 0 auto; touch-action: none; }
-/* 模板样式：竖网格线0.75pt(#d9d9d9)、轴线0.75pt、刻度朝外/朝内、轴标签9pt(#595959) */
-.se-vgrid { stroke: #d9d9d9; stroke-width: 0.75pt; vector-effect: non-scaling-stroke; }
-.se-grid { stroke: #d9d9d9; stroke-width: 0.75pt; }
-.se-axisline { stroke: #d9d9d9; stroke-width: 0.75pt; vector-effect: non-scaling-stroke; }
-.se-xtick, .se-ytick { stroke: #808080; stroke-width: 0.75pt; vector-effect: non-scaling-stroke; }
-.se-axis { fill: #595959; font-size: 28px; font-family: sans-serif; }
+/* 模板 chart1.xml 样式：轴线/刻度/轴标签均为深蓝 #002060，楷体 8pt(sz=800)，无网格线 */
+.se-vgrid { display: none; }
+.se-grid { display: none; }
+.se-axisline { stroke: #002060; stroke-width: 0.75pt; vector-effect: non-scaling-stroke; }
+.se-xtick, .se-ytick { stroke: #002060; stroke-width: 0.75pt; vector-effect: non-scaling-stroke; }
+.se-axis { fill: #002060; font-size: 28px; font-family: "楷体","KaiTi","STKaiti",serif; }
 .se-line { fill: none; stroke-width: 1pt; vector-effect: non-scaling-stroke; stroke-linejoin: round; stroke-linecap: round; }
 .se-hover { stroke: #9aa5b1; stroke-width: 1; stroke-dasharray: 3 3; }
 .se-dotpt { stroke: #fff; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
@@ -740,7 +742,6 @@ svg.se-svg { width: 8.5cm; height: 5.5cm; max-width: 100%; display: block; margi
 .se-tip.show { opacity: 1; }
 .se-tip-d { font-weight: 700; border-bottom: 1px solid rgba(255,255,255,.2); padding-bottom: 3px; margin-bottom: 3px; }
 .se-tip-row { display: flex; justify-content: space-between; gap: 14px; }
-.se-tip-row .se-dot { width: 7px; height: 7px; margin-right: 5px; }
 .se-table { width: 100%; border-collapse: collapse; margin-top: 9px; font-size: 12px; }
 .se-table th { background: var(--card-alt, #fafbfc); color: var(--text-2); font-weight: 600;
   padding: 5px 8px; text-align: right; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
