@@ -733,6 +733,7 @@ svg.se-svg { width: 8.5cm; height: 5.5cm; max-width: 100%; display: block; margi
 .se-vgrid { display: none; }
 .se-grid { display: none; }
 .se-axisline { stroke: #002060; stroke-width: 0.75pt; vector-effect: non-scaling-stroke; }
+.se-zero { stroke: #002060; stroke-width: 0.9pt; stroke-dasharray: 5 3; vector-effect: non-scaling-stroke; }
 .se-xtick, .se-ytick { stroke: #002060; stroke-width: 0.75pt; vector-effect: non-scaling-stroke; }
 .se-axis { fill: #002060; font-size: 28px; font-family: "楷体","KaiTi","STKaiti",serif; }
 .se-line { fill: none; stroke-width: 1pt; vector-effect: non-scaling-stroke; stroke-linejoin: round; stroke-linecap: round; }
