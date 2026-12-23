@@ -725,8 +725,12 @@ body {
 .se-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
 .se-box { position: relative; width: 100%; }
 svg.se-svg { width: 8.5cm; height: 5.5cm; max-width: 100%; display: block; margin: 0 auto; touch-action: none; }
-.se-grid { stroke: #edf0f2; stroke-width: 1.2; }
-.se-axis { fill: var(--text-3); font-size: 24px; }
+/* 模板样式：竖网格线0.75pt(#d9d9d9)、轴线0.75pt、刻度朝外/朝内、轴标签9pt(#595959) */
+.se-vgrid { stroke: #d9d9d9; stroke-width: 0.75pt; vector-effect: non-scaling-stroke; }
+.se-grid { stroke: #d9d9d9; stroke-width: 0.75pt; }
+.se-axisline { stroke: #d9d9d9; stroke-width: 0.75pt; vector-effect: non-scaling-stroke; }
+.se-xtick, .se-ytick { stroke: #808080; stroke-width: 0.75pt; vector-effect: non-scaling-stroke; }
+.se-axis { fill: #595959; font-size: 28px; font-family: sans-serif; }
 .se-line { fill: none; stroke-width: 1pt; vector-effect: non-scaling-stroke; stroke-linejoin: round; stroke-linecap: round; }
 .se-hover { stroke: #9aa5b1; stroke-width: 1; stroke-dasharray: 3 3; }
 .se-dotpt { stroke: #fff; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
