@@ -342,6 +342,7 @@
       </div>
 
       ${seasonalSection(p)}
+      ${spreadSection(p)}
       ${srcLinkCard(p)}
 
       <div class="disclaimer">${esc(D.meta.disclaimer)}</div>`;
@@ -529,24 +530,38 @@
       '<td class="'+seCls(l.wowAbs)+'">'+(l.wowAbs===null?"—":seSignAbs(l.wowAbs)+" / "+sePct(l.wowPct))+'</td>'+
       '</tr></tbody></table>';
   }
-  /* 模板纵轴 min=0，上界按显示年份最大值取整齐刻度 */
-  function seRange(c, years) {
-    var mx = 0;
+  /* 纵轴：warrant 恒 min=0 取整齐上界；spread 含负值，覆盖 min~max 且必含 0 刻度 */
+  function seRange(c, years, signed) {
+    var mx = 0, mn = 0;
     c.series.forEach(function(s) {
       if (years.indexOf(s.year) < 0) return;
-      s.data.forEach(function(v) { if (v !== null && v !== undefined && !isNaN(v) && v > mx) mx = v; });
+      s.data.forEach(function(v) {
+        if (v === null || v === undefined || isNaN(v)) return;
+        if (v > mx) mx = v;
+        if (signed && v < mn) mn = v;
+      });
     });
-    var sc = seScale(mx);
-    return { lo: 0, hi: sc.hi, step: sc.step };
+    if (!signed) {
+      var sc = seScale(mx);
+      return { lo: 0, hi: sc.hi, step: sc.step };
+    }
+    var span = Math.max(Math.abs(mn), Math.abs(mx), 1);
+    var sc2 = seScale(span);
+    var step = sc2.step;
+    var lo = Math.floor(mn / step) * step;
+    var hi = Math.ceil(mx / step) * step;
+    if (hi <= lo) hi = lo + step;
+    return { lo: lo, hi: hi, step: step };
   }
-  /* 纵轴刻度 + 轴线（模板：min=0、整齐步长、刻度朝内、无水平网格线、#002060） */
-  function seYAxisSvg(vmin, vmax, step) {
+  /* 纵轴刻度 + 轴线（模板：min=0、整齐步长、刻度朝内、无水平网格线、#002060；价差额外画 0 基准线） */
+  function seYAxisSvg(vmin, vmax, step, signed) {
     var out = [];
     var bottom = SE_H - SE_MB;
     out.push('<line class="se-axisline" x1="'+SE_ML+'" y1="'+SE_MT+'" x2="'+SE_ML+'" y2="'+bottom+'"/>');
     for (var vy=vmin; vy<=vmax + step*1e-6; vy += step) {
       var py = SE_MT + (vmax - vy) / (vmax - vmin) * (bottom - SE_MT);
-      out.push('<line class="se-ytick" x1="'+SE_ML+'" y1="'+py+'" x2="'+(SE_ML+7)+'" y2="'+py+'"/>');
+      var isZero = signed && Math.abs(vy) < step*1e-6;
+      out.push('<line class="'+(isZero?"se-zero":"se-ytick")+'" x1="'+SE_ML+'" y1="'+py+'" x2="'+(isZero?(SE_W-SE_MR):(SE_ML+7))+'" y2="'+py+'"/>');
       out.push('<text class="se-axis se-ylabel" x="'+(SE_ML-10)+'" y="'+(py+9)+'" text-anchor="end">'+seAxisFmt(vy)+'</text>');
     }
     return out.join("");
@@ -568,27 +583,45 @@
   }
 
   function seasonalSection(p) {
-    var SD = window.SEASONAL_DATA;
+    return seSection(p, window.SEASONAL_DATA, {
+      mod: "warrant", id: "s-seasonal", index: "08",
+      title: "仓单 / 持仓季节性图",
+      badge: "Wind · 月-日叠加 · ",
+      note: "每条线代表一个年份（图例在上方，点年份按钮切换显示，默认近 5 年；纵轴自 0 起），鼠标悬停查看各年同期数值。",
+      signed: false
+    });
+  }
+  function spreadSection(p) {
+    return seSection(p, window.SPREAD_DATA, {
+      mod: "spread", id: "s-spread", index: "09",
+      title: "月间价差季节性图",
+      badge: "Wind · 钢联 · 月-日叠加 · ",
+      note: "价差 = 近月合约 − 远月合约（元/吨）；每条线代表一个年份（点年份按钮切换显示，默认近 5 年；纵轴含 0 基准线），鼠标悬停查看各年同期数值。",
+      signed: true
+    });
+  }
+  /* 通用季节性图区块：warrant（仓单/持仓，min=0）与 spread（价差，含负值与 0 线）共用渲染 */
+  function seSection(p, SD, cfg) {
     if (!SD || !SD[p.id]) return "";
     var blk = SD[p.id];
     if (!blk || !blk.charts || !blk.charts.length) return "";
-    var html = '<div class="card section-anchor" id="s-seasonal">'+
-      '<div class="card-head"><div class="card-title">仓单 / 持仓季节性图</div>'+
-      '<span class="card-index">08</span>'+
-      '<span class="badge neutral" style="margin-left:auto">Wind · 月-日叠加 · '+blk.charts.length+' 图</span></div>'+
-      '<div class="note-line">每条线代表一个年份（图例在上方，点年份按钮切换显示，默认近 5 年；纵轴自 0 起），鼠标悬停查看各年同期数值。</div>'+
-    '<div class="se-row">';
+    var mod = cfg.mod, signed = cfg.signed;
+    var html = '<div class="card section-anchor" id="'+cfg.id+'">'+
+      '<div class="card-head"><div class="card-title">'+cfg.title+'</div>'+
+      '<span class="card-index">'+cfg.index+'</span>'+
+      '<span class="badge neutral" style="margin-left:auto">'+cfg.badge+blk.charts.length+' 图</span></div>'+
+      '<div class="note-line">'+cfg.note+'</div>'+
+      '<div class="se-row">';
     blk.charts.forEach(function(c, ci) {
       var yrs = c.series.map(function(s){ return s.year; });
       var def = yrs.slice(-5);
-      var rg = seRange(c, def);
-      if (!rg) return;
+      var rg = seRange(c, def, signed);
       var vmin = rg.lo, vmax = rg.hi, vstep = rg.step;
       var X = function(i){ return SE_ML + i/365*(SE_W-SE_ML-SE_MR); };
       var Y = function(v){ return SE_MT+(vmax-v)/(vmax-vmin)*((SE_H-SE_MB)-SE_MT); };
       var svgs = ['<svg class="se-svg" viewBox="0 0 '+SE_W+' '+SE_H+'" preserveAspectRatio="none">'];
       svgs.push(seXAxisSvg());
-      svgs.push('<g class="se-yaxis">'+seYAxisSvg(vmin, vmax, vstep)+'</g>');
+      svgs.push('<g class="se-yaxis">'+seYAxisSvg(vmin, vmax, vstep, signed)+'</g>');
       c.series.forEach(function(s) {
         var pts=[];
         s.data.forEach(function(v,i){ if(v!==null&&v!==undefined&&!isNaN(v)) pts.push(X(i)+","+Y(v)); });
@@ -604,10 +637,10 @@
       svgs.push('</svg>');
       var btns = yrs.map(function(yr) {
         var on = def.indexOf(yr)>=0;
-        return '<button class="se-ybtn '+(on?"on":"")+'" data-ci="'+ci+'" data-year="'+yr+'">'+
+        return '<button class="se-ybtn '+(on?"on":"")+'" data-mod="'+mod+'" data-ci="'+ci+'" data-year="'+yr+'">'+
           '<span class="se-dot" style="background:'+seColor(yr)+(on?"":";opacity:.3")+'"></span>'+yr+'</button>';
       }).join("");
-      html += '<div class="se-chart" data-ci="'+ci+'" data-vmin="'+vmin+'" data-vmax="'+vmax+'">'+
+      html += '<div class="se-chart" data-mod="'+mod+'" data-signed="'+(signed?"1":"0")+'" data-ci="'+ci+'" data-vmin="'+vmin+'" data-vmax="'+vmax+'">'+
         '<div class="se-chart-title">'+esc(c.title)+' <span class="se-unit">'+esc(c.unit)+'</span></div>'+
         '<div class="se-years">'+btns+'</div>'+
         '<div class="se-box">'+svgs.join("")+'<div class="se-tip"></div></div>'+
@@ -618,9 +651,9 @@
   }
 
   /* 年份切换后，按当前显示年份重算纵轴与折线 */
-  function seRedraw(chart, c, shownYears) {
+  function seRedraw(chart, c, shownYears, signed) {
     if (!chart || !c || !shownYears.length) return;
-    var rg = seRange(c, shownYears);
+    var rg = seRange(c, shownYears, signed);
     if (!rg) return;
     var vmin=rg.lo, vmax=rg.hi, vstep=rg.step;
     chart.setAttribute('data-vmin', vmin);
@@ -628,7 +661,7 @@
     var X = function(i){ return SE_ML + i/365*(SE_W-SE_ML-SE_MR); };
     var Y = function(v){ return SE_MT+(vmax-v)/(vmax-vmin)*((SE_H-SE_MB)-SE_MT); };
     var yaxis = chart.querySelector ? chart.querySelector('.se-yaxis') : null;
-    if (yaxis) yaxis.innerHTML = seYAxisSvg(vmin, vmax, vstep);
+    if (yaxis) yaxis.innerHTML = seYAxisSvg(vmin, vmax, vstep, signed);
     c.series.forEach(function(s) {
       var line = chart.querySelector ? chart.querySelector('.se-line[data-year="'+s.year+'"]') : null;
       if (!line) return;
@@ -640,24 +673,29 @@
 
   function bindSeasonal() {
     if (!document.querySelectorAll) return;
-    var SD = window.SEASONAL_DATA;
     var route = (typeof location!=="undefined" && location.hash||"").replace("#/","");
-    var blk = SD && SD[route] ? SD[route] : null;
+    var DATASETS = { warrant: window.SEASONAL_DATA, spread: window.SPREAD_DATA };
+    function blkOf(mod) {
+      var SD = DATASETS[mod];
+      return (SD && SD[route]) ? SD[route] : null;
+    }
 
     document.querySelectorAll(".se-ybtn").forEach(function(btn) {
       btn.onclick = function() {
+        var mod=btn.getAttribute("data-mod")||"warrant";
         var ci=btn.getAttribute("data-ci"), yr=btn.getAttribute("data-year");
         var on=btn.classList.toggle("on");
         var dot=btn.querySelector(".se-dot"); if (dot) dot.style.opacity=on?"1":".3";
-        var chart=document.querySelector('.se-chart[data-ci="'+ci+'"]');
+        var chart=document.querySelector('.se-chart[data-mod="'+mod+'"][data-ci="'+ci+'"]');
         if (!chart) return;
         var line=chart.querySelector('.se-line[data-year="'+yr+'"]');
         if (line) line.style.display=on?"":"none";
+        var blk=blkOf(mod);
         if (blk && blk.charts[ci]) {
           var shown=[];
           chart.querySelectorAll('.se-ybtn.on').forEach(function(b){ shown.push(b.getAttribute('data-year')); });
           if (!shown.length) shown=[yr];
-          seRedraw(chart, blk.charts[ci], shown);
+          seRedraw(chart, blk.charts[ci], shown, chart.getAttribute("data-signed")==="1");
         }
       };
     });
@@ -667,6 +705,8 @@
           hover=chart.querySelector(".se-hover"), dots=chart.querySelector(".se-dots"),
           tip=chart.querySelector(".se-tip");
       if (!svg||!hit||!hover||!dots||!tip) return;
+      var mod=chart.getAttribute("data-mod")||"warrant";
+      var blk=blkOf(mod);
       var ci=+chart.getAttribute("data-ci");
       var Y=function(v){
         var lo=+chart.getAttribute('data-vmin'), hi=+chart.getAttribute('data-vmax');
