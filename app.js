@@ -491,7 +491,15 @@
   /* viewBox 850×550 对应 8.5:5.5；边距按模板 inner manualLayout 换算
    * 左≈132(容纳7位纵轴标签), 右=850-0.8359*850-101≈39, 上=0.1403*550≈77, 下留 82 给 -45° 月标签 */
   var SE_W = 850, SE_H = 550, SE_ML = 132, SE_MR = 39, SE_MT = 77, SE_MB = 82;
-  function seColor(year) { var d = seBaseYear() - (+year); if (d < 0) d = 0; return SE_COLORS[d % SE_COLORS.length]; }
+  function seSpreadBaseYear() {
+    var mx = 0, SD = window.SPREAD_DATA;
+    if (SD) Object.keys(SD).forEach(function(pid){
+      var b = SD[pid]; if (!b || !b.charts) return;
+      b.charts.forEach(function(c){ (c.series||[]).forEach(function(s){ var y=+s.year; if(y>mx) mx=y; }); });
+    });
+    return mx || seBaseYear();
+  }
+  function seColor(year, base) { var d = (base || seBaseYear()) - (+year); if (d < 0) d = 0; return SE_COLORS[d % SE_COLORS.length]; }
   function seFmt(n) {
     if (n === null || n === undefined || isNaN(n)) return "—";
     var a = Math.abs(n);
@@ -566,17 +574,24 @@
     }
     return out.join("");
   }
-  /* 横轴（模板 dateAx：m"月"、每月主刻度朝外、无网格线、标签 rot=-45°、#002060） */
-  function seXAxisSvg() {
+  /* 横轴（模板 dateAx：m"月"、每月主刻度朝外、无网格线、标签 rot=-45°、#002060）
+   * 若 chart 自带 axis/ticks（价差图按合约窗口交易季横轴），按自定义刻度绘制；否则固定 1~12 月（仓单/持仓） */
+  function seXAxisSvg(c) {
     var out = [];
     var bottom = SE_H - SE_MB, right = SE_W - SE_MR;
-    var X = function(i){ return SE_ML + i/365*(SE_W-SE_ML-SE_MR); };
-    var mcum=[0,31,59,90,120,151,181,212,243,273,304,334];
-    for (var m=1;m<=12;m++) {
-      var px = X(mcum[m-1]);
+    var N = (c && c.axis && c.axis.length) ? c.axis.length - 1 : 365;
+    var X = function(i){ return SE_ML + i/N*(SE_W-SE_ML-SE_MR); };
+    function tickAt(i, label) {
+      var px = X(i);
       var ax = px - 4, ay = bottom + 13;
       out.push('<line class="se-xtick" x1="'+px+'" y1="'+bottom+'" x2="'+px+'" y2="'+(bottom+7)+'"/>');
-      out.push('<text class="se-axis se-xlabel" transform="rotate(-45 '+ax+' '+ay+')" x="'+ax+'" y="'+ay+'" text-anchor="end">'+m+'月</text>');
+      out.push('<text class="se-axis se-xlabel" transform="rotate(-45 '+ax+' '+ay+')" x="'+ax+'" y="'+ay+'" text-anchor="end">'+label+'</text>');
+    }
+    if (c && c.ticks && c.ticks.length) {
+      c.ticks.forEach(function(t) { tickAt(t.i, t.label); });
+    } else {
+      var mcum=[0,31,59,90,120,151,181,212,243,273,304,334];
+      for (var m=1;m<=12;m++) tickAt(mcum[m-1], m+"月");
     }
     out.push('<line class="se-axisline" x1="'+SE_ML+'" y1="'+bottom+'" x2="'+right+'" y2="'+bottom+'"/>');
     return out.join("");
@@ -596,7 +611,7 @@
       mod: "spread", id: "s-spread", index: "09",
       title: "月间价差季节性图",
       badge: "Wind · 钢联 · 月-日叠加 · ",
-      note: "价差 = 近月合约 − 远月合约（元/吨）；每条线代表一个年份（点年份按钮切换显示，默认近 5 年；纵轴含 0 基准线），鼠标悬停查看各年同期数值。",
+      note: "价差 = 近月合约 − 远月合约（元/吨）；横轴为该价差对应交割合约对的交易季（如 5-9 为上年9月~当年4月底），每条线代表同一对合约的一个交割年度（点年份按钮切换显示，默认近 5 年；纵轴含 0 基准线），鼠标悬停查看各年同期数值。",
       signed: true
     });
   }
@@ -606,6 +621,7 @@
     var blk = SD[p.id];
     if (!blk || !blk.charts || !blk.charts.length) return "";
     var mod = cfg.mod, signed = cfg.signed;
+    var cbase = (mod === 'spread') ? seSpreadBaseYear() : seBaseYear();
     var html = '<div class="card section-anchor" id="'+cfg.id+'">'+
       '<div class="card-head"><div class="card-title">'+cfg.title+'</div>'+
       '<span class="card-index">'+cfg.index+'</span>'+
@@ -617,17 +633,18 @@
       var def = yrs.slice(-5);
       var rg = seRange(c, def, signed);
       var vmin = rg.lo, vmax = rg.hi, vstep = rg.step;
-      var X = function(i){ return SE_ML + i/365*(SE_W-SE_ML-SE_MR); };
+      var ax = c.axis || blk.axis, N = ax.length - 1;
+      var X = function(i){ return SE_ML + i/N*(SE_W-SE_ML-SE_MR); };
       var Y = function(v){ return SE_MT+(vmax-v)/(vmax-vmin)*((SE_H-SE_MB)-SE_MT); };
       var svgs = ['<svg class="se-svg" viewBox="0 0 '+SE_W+' '+SE_H+'" preserveAspectRatio="none">'];
-      svgs.push(seXAxisSvg());
+      svgs.push(seXAxisSvg(c));
       svgs.push('<g class="se-yaxis">'+seYAxisSvg(vmin, vmax, vstep, signed)+'</g>');
       c.series.forEach(function(s) {
         var pts=[];
         s.data.forEach(function(v,i){ if(v!==null&&v!==undefined&&!isNaN(v)) pts.push(X(i)+","+Y(v)); });
         if (pts.length>1) {
           var on = def.indexOf(s.year)>=0;
-          svgs.push('<polyline class="se-line" data-year="'+s.year+'" stroke="'+seColor(s.year)+
+          svgs.push('<polyline class="se-line" data-year="'+s.year+'" stroke="'+seColor(s.year, cbase)+
             '" points="'+pts.join(" ")+'" style="display:'+(on?"":"none")+'"/>');
         }
       });
@@ -638,9 +655,9 @@
       var btns = yrs.map(function(yr) {
         var on = def.indexOf(yr)>=0;
         return '<button class="se-ybtn '+(on?"on":"")+'" data-mod="'+mod+'" data-ci="'+ci+'" data-year="'+yr+'">'+
-          '<span class="se-dot" style="background:'+seColor(yr)+(on?"":";opacity:.3")+'"></span>'+yr+'</button>';
+          '<span class="se-dot" style="background:'+seColor(yr, cbase)+(on?"":";opacity:.3")+'"></span>'+yr+'</button>';
       }).join("");
-      html += '<div class="se-chart" data-mod="'+mod+'" data-signed="'+(signed?"1":"0")+'" data-ci="'+ci+'" data-vmin="'+vmin+'" data-vmax="'+vmax+'">'+
+      html += '<div class="se-chart" data-mod="'+mod+'" data-signed="'+(signed?"1":"0")+'" data-ci="'+ci+'" data-vmin="'+vmin+'" data-vmax="'+vmax+'" data-base="'+cbase+'">'+
         '<div class="se-chart-title">'+esc(c.title)+' <span class="se-unit">'+esc(c.unit)+'</span></div>'+
         '<div class="se-years">'+btns+'</div>'+
         '<div class="se-box">'+svgs.join("")+'<div class="se-tip"></div></div>'+
@@ -658,7 +675,8 @@
     var vmin=rg.lo, vmax=rg.hi, vstep=rg.step;
     chart.setAttribute('data-vmin', vmin);
     chart.setAttribute('data-vmax', vmax);
-    var X = function(i){ return SE_ML + i/365*(SE_W-SE_ML-SE_MR); };
+    var N = (c.axis ? c.axis.length : 366) - 1;
+    var X = function(i){ return SE_ML + i/N*(SE_W-SE_ML-SE_MR); };
     var Y = function(v){ return SE_MT+(vmax-v)/(vmax-vmin)*((SE_H-SE_MB)-SE_MT); };
     var yaxis = chart.querySelector ? chart.querySelector('.se-yaxis') : null;
     if (yaxis) yaxis.innerHTML = seYAxisSvg(vmin, vmax, vstep, signed);
@@ -708,6 +726,10 @@
       var mod=chart.getAttribute("data-mod")||"warrant";
       var blk=blkOf(mod);
       var ci=+chart.getAttribute("data-ci");
+      var curC = blk && blk.charts ? blk.charts[ci] : null;
+      var ax = (curC && curC.axis) || (blk && blk.axis);
+      var N = ax ? ax.length - 1 : 365;
+      var cbase = +(chart.getAttribute('data-base') || seBaseYear());
       var Y=function(v){
         var lo=+chart.getAttribute('data-vmin'), hi=+chart.getAttribute('data-vmax');
         return SE_MT+(hi-v)/(hi-lo)*((SE_H-SE_MB)-SE_MT);
@@ -729,16 +751,16 @@
         var r=svg.getBoundingClientRect();
         var ratio=(e.clientX-r.left)/r.width;
         var svgx=ratio*SE_W;
-        var idx=Math.max(0,Math.min(365,Math.round((svgx-SE_ML)/(SE_W-SE_ML-SE_MR)*365)));
+        var idx=Math.max(0,Math.min(N,Math.round((svgx-SE_ML)/(SE_W-SE_ML-SE_MR)*N)));
         if (!hasVal(idx)) {
           var found=-1;
           for (var d=1; d<=7 && found<0; d++) {
             if (idx-d>=0 && hasVal(idx-d)) { found=idx-d; break; }
-            if (idx+d<=365 && hasVal(idx+d)) { found=idx+d; break; }
+            if (idx+d<=N && hasVal(idx+d)) { found=idx+d; break; }
           }
           if (found>=0) idx=found;
         }
-        var px=SE_ML+idx/365*(SE_W-SE_ML-SE_MR);
+        var px=SE_ML+idx/N*(SE_W-SE_ML-SE_MR);
         hover.setAttribute("x1",px); hover.setAttribute("x2",px); hover.style.display="";
         var rows=[], dotsHtml="";
         if (blk && blk.charts[ci]) {
@@ -749,12 +771,12 @@
             if (!line || line.style.display==="none") return;
             var v=s.data[idx];
             if (v===null||v===undefined||isNaN(v)) return;
-            rows.push('<div class="se-tip-row"><span><span class="se-dot" style="background:'+seColor(s.year)+'"></span>'+s.year+'</span><span>'+seFmt(v)+'</span></div>');
-            dotsHtml += '<circle class="se-dotpt" cx="'+px+'" cy="'+Y(v)+'" r="5" fill="'+seColor(s.year)+'"/>';
+            rows.push('<div class="se-tip-row"><span><span class="se-dot" style="background:'+seColor(s.year, cbase)+'"></span>'+s.year+'</span><span>'+seFmt(v)+'</span></div>');
+            dotsHtml += '<circle class="se-dotpt" cx="'+px+'" cy="'+Y(v)+'" r="5" fill="'+seColor(s.year, cbase)+'"/>';
           });
         }
         dots.innerHTML=dotsHtml;
-        var axis = blk && blk.axis ? blk.axis[idx] : null;
+        var axis = ax ? ax[idx] : null;
         tip.innerHTML='<div class="se-tip-d">'+(axis?axis.replace("-","/"):seMonth(idx))+'</div>'+(rows.join("")||'<div style="color:#bbb">无数据</div>');
         tip.classList.add("show");
         var left=Math.min(Math.max(e.clientX-r.left+12,0), r.width-140);
