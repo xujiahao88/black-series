@@ -467,9 +467,12 @@
 
   /* ============================================================
    * 仓单 / 持仓季节性图（数据来自 seasonal.js → window.SEASONAL_DATA）
-   * 原生 SVG，多年份叠加；年份按钮切换 + hover 显示各年同期值；
-   * 末尾附最新数据表（数据日期/数值/日环比/周环比 由下方 latest 给出）。
-   * 纯字符串生成，保证在无 DOM 的校验环境下也能渲染。
+   * 格式严格对齐「季节性图模板.xlsx」的 chart1.xml：
+   *   横轴 dateAx：m"月"（1月~12月）、majorUnit=1月、刻度朝外(out)、竖网格线0.75pt、标签-45°
+   *   纵轴 valAx：min=0、General、刻度朝内(in)、无横网格线
+   *   绘图区 inner manualLayout：x=11.84% y=14.03% w=83.59% h=74.30%
+   *   图例置顶(t) 9pt；折线 1pt(12700EMU) cap=rnd、marker=none、smooth=0、空值断开
+   *   配色沿用用户指定的「距今从近到远」5色；图幅 8.5×5.5cm（850:550）
    * ============================================================ */
   /* 配色：离现在从近到远依次 红255,0,0 / 橙247,150,70 / 深褐99,37,35 / 深蓝0,32,96 / 青蓝0,176,240；按距今 DIST%5 循环，跨图同年份同色 */
   var SE_COLORS = ["#ff0000","#f79646","#632523","#002060","#00b0f0"];
@@ -484,7 +487,9 @@
     SE_BASE_YEAR = mx || 2026;
     return SE_BASE_YEAR;
   }
-  var SE_W = 850, SE_H = 550, SE_ML = 128, SE_MR = 18, SE_MT = 28, SE_MB = 52;
+  /* viewBox 850×550 对应 8.5:5.5；边距按模板 inner manualLayout 换算
+   * 左≈132(容纳7位纵轴标签), 右=850-0.8359*850-101≈39, 上=0.1403*550≈77, 下留 82 给 -45° 月标签 */
+  var SE_W = 850, SE_H = 550, SE_ML = 132, SE_MR = 39, SE_MT = 77, SE_MB = 82;
   function seColor(year) { var d = seBaseYear() - (+year); if (d < 0) d = 0; return SE_COLORS[d % SE_COLORS.length]; }
   function seFmt(n) {
     if (n === null || n === undefined || isNaN(n)) return "—";
@@ -493,6 +498,11 @@
     if (a >= 1000) return n.toLocaleString("zh-CN", { maximumFractionDigits: 0 });
     return (Math.round(n * 100) / 100).toLocaleString("zh-CN");
   }
+  /* 纵轴按模板 General 显示：整数不带千分位 */
+  function seAxisFmt(n) {
+    if (n === null || n === undefined || isNaN(n)) return "—";
+    return Math.abs(n) >= 100 ? String(Math.round(n)) : String(Math.round(n * 100) / 100);
+  }
   function sePct(n) { if (n===null||n===undefined||isNaN(n)) return "—"; return (n>0?"+":"")+n.toFixed(2)+"%"; }
   function seCls(n) { return n>0?"up":(n<0?"down":"flat"); }
   function seSignAbs(n) { return (n>0?"+":"")+seFmt(n); }
@@ -500,6 +510,14 @@
     var cum=[0,31,59,90,120,151,181,212,243,273,304,334,365];
     for (var m=1;m<=12;m++){ if (idx<cum[m]) return m+"月"; }
     return "12月";
+  }
+  /* Excel 自动刻度的整齐上界：5~6 个刻度，min 恒为 0 */
+  function seNiceMax(maxV) {
+    if (!isFinite(maxV) || maxV <= 0) return 1;
+    var raw = maxV / 5, exp = Math.floor(Math.log10(raw)), pow = Math.pow(10, exp), f = raw / pow;
+    var nf = f <= 1 ? 1 : (f <= 2 ? 2 : (f <= 2.5 ? 2.5 : (f <= 5 ? 5 : 10)));
+    var step = nf * pow;
+    return Math.ceil(maxV / step) * step;
   }
   function seTable(c) {
     var l = c.latest;
@@ -511,21 +529,42 @@
       '<td class="'+seCls(l.wowAbs)+'">'+(l.wowAbs===null?"—":seSignAbs(l.wowAbs)+" / "+sePct(l.wowPct))+'</td>'+
       '</tr></tbody></table>';
   }
-  /* 计算指定年份集合的值域（分位数裁剪极端值，避免早年异常值压扁近5年） */
+  /* 模板纵轴 min=0，上界按显示年份最大值取整齐刻度 */
   function seRange(c, years) {
-    var vals = [];
+    var mx = 0;
     c.series.forEach(function(s) {
       if (years.indexOf(s.year) < 0) return;
-      s.data.forEach(function(v) { if (v !== null && v !== undefined && !isNaN(v)) vals.push(v); });
+      s.data.forEach(function(v) { if (v !== null && v !== undefined && !isNaN(v) && v > mx) mx = v; });
     });
-    if (!vals.length) return null;
-    vals.sort(function(a, b) { return a - b; });
-    var lo = vals[Math.floor(vals.length * 0.01)];
-    var hi = vals[Math.floor(vals.length * 0.99)];
-    if (lo === hi) { lo -= 1; hi += 1; }
-    var pad = (hi - lo) * 0.06;
-    var newLo = (lo >= 0 && pad > lo) ? 0 : lo - pad;
-    return { lo: newLo, hi: hi + pad };
+    return { lo: 0, hi: seNiceMax(mx) };
+  }
+  /* 纵轴刻度 + 轴线（模板：min=0、刻度朝内、无水平网格线） */
+  function seYAxisSvg(vmin, vmax) {
+    var out = [];
+    var bottom = SE_H - SE_MB, right = SE_W - SE_MR;
+    out.push('<line class="se-axisline" x1="'+SE_ML+'" y1="'+SE_MT+'" x2="'+SE_ML+'" y2="'+bottom+'"/>');
+    for (var gi=0; gi<=5; gi++) {
+      var vy = vmin + (vmax - vmin) * gi / 5;
+      var py = SE_MT + (vmax - vy) / (vmax - vmin) * (bottom - SE_MT);
+      out.push('<line class="se-ytick" x1="'+SE_ML+'" y1="'+py+'" x2="'+(SE_ML+7)+'" y2="'+py+'"/>');
+      out.push('<text class="se-axis se-ylabel" x="'+(SE_ML-10)+'" y="'+(py+9)+'" text-anchor="end">'+seAxisFmt(vy)+'</text>');
+    }
+    return out.join("");
+  }
+  /* 横轴（模板 dateAx：m"月"、每月主刻度朝外、竖网格线、标签 -45°） */
+  function seXAxisSvg() {
+    var out = [];
+    var bottom = SE_H - SE_MB, right = SE_W - SE_MR;
+    var X = function(i){ return SE_ML + i/365*(SE_W-SE_ML-SE_MR); };
+    var mcum=[0,31,59,90,120,151,181,212,243,273,304,334];
+    for (var m=1;m<=12;m++) {
+      var px = X(mcum[m-1]);
+      out.push('<line class="se-vgrid" x1="'+px+'" y1="'+SE_MT+'" x2="'+px+'" y2="'+bottom+'"/>');
+      out.push('<line class="se-xtick" x1="'+px+'" y1="'+bottom+'" x2="'+px+'" y2="'+(bottom+7)+'"/>');
+      out.push('<text class="se-axis se-xlabel" transform="rotate(45 '+px+' '+(bottom+12)+')" x="'+px+'" y="'+(bottom+12)+'" text-anchor="start">'+m+'月</text>');
+    }
+    out.push('<line class="se-axisline" x1="'+SE_ML+'" y1="'+bottom+'" x2="'+right+'" y2="'+bottom+'"/>');
+    return out.join("");
   }
 
   function seasonalSection(p) {
@@ -537,7 +576,7 @@
       '<div class="card-head"><div class="card-title">仓单 / 持仓季节性图</div>'+
       '<span class="card-index">08</span>'+
       '<span class="badge neutral" style="margin-left:auto">Wind · 月-日叠加 · '+blk.charts.length+' 图</span></div>'+
-      '<div class="note-line">每条线代表一个年份；点年份按钮切换显示（默认近 5 年，坐标轴随显示年份自动调整），鼠标悬停查看各年同期数值。</div>';
+      '<div class="note-line">每条线代表一个年份（图例在上方，点年份按钮切换显示，默认近 5 年；纵轴自 0 起），鼠标悬停查看各年同期数值。</div>';
     blk.charts.forEach(function(c, ci) {
       var yrs = c.series.map(function(s){ return s.year; });
       var def = yrs.slice(-5);
@@ -545,19 +584,10 @@
       if (!rg) return;
       var vmin = rg.lo, vmax = rg.hi;
       var X = function(i){ return SE_ML + i/365*(SE_W-SE_ML-SE_MR); };
-      var Y = function(v){ return SE_MT+(vmax-v)/(vmax-vmin)*(SE_H-SE_MT-SE_MB); };
+      var Y = function(v){ return SE_MT+(vmax-v)/(vmax-vmin)*((SE_H-SE_MB)-SE_MT); };
       var svgs = ['<svg class="se-svg" viewBox="0 0 '+SE_W+' '+SE_H+'" preserveAspectRatio="none">'];
-      for (var gi=0; gi<=4; gi++) {
-        var vy=vmin+(vmax-vmin)*gi/4, py=Y(vy);
-        svgs.push('<line class="se-grid se-yline" x1="'+SE_ML+'" y1="'+py+'" x2="'+(SE_W-SE_MR)+'" y2="'+py+'"/>');
-        svgs.push('<text class="se-axis se-ylabel" x="'+(SE_ML-8)+'" y="'+(py+8)+'" text-anchor="end">'+seFmt(vy)+'</text>');
-      }
-      var mcum=[0,31,59,90,120,151,181,212,243,273,304,334];
-      for (var m=1;m<=12;m++) {
-        var px=X(mcum[m-1]);
-        svgs.push('<line class="se-grid" x1="'+px+'" y1="'+SE_MT+'" x2="'+px+'" y2="'+(SE_H-SE_MB)+'"/>');
-        svgs.push('<text class="se-axis" x="'+px+'" y="'+(SE_H-SE_MB+18)+'" text-anchor="middle">'+m+'月</text>');
-      }
+      svgs.push(seXAxisSvg());
+      svgs.push('<g class="se-yaxis">'+seYAxisSvg(vmin, vmax)+'</g>');
       c.series.forEach(function(s) {
         var pts=[];
         s.data.forEach(function(v,i){ if(v!==null&&v!==undefined&&!isNaN(v)) pts.push(X(i)+","+Y(v)); });
@@ -569,7 +599,7 @@
       });
       svgs.push('<line class="se-hover" x1="0" y1="'+SE_MT+'" x2="0" y2="'+(SE_H-SE_MB)+'" style="display:none"/>');
       svgs.push('<g class="se-dots"></g>');
-      svgs.push('<rect class="se-hit" x="'+SE_ML+'" y="'+SE_MT+'" width="'+(SE_W-SE_ML-SE_MR)+'" height="'+(SE_H-SE_MT-SE_MB)+'" fill="transparent"/>');
+      svgs.push('<rect class="se-hit" x="'+SE_ML+'" y="'+SE_MT+'" width="'+(SE_W-SE_ML-SE_MR)+'" height="'+((SE_H-SE_MB)-SE_MT)+'" fill="transparent"/>');
       svgs.push('</svg>');
       var btns = yrs.map(function(yr) {
         var on = def.indexOf(yr)>=0;
@@ -586,7 +616,7 @@
     return html;
   }
 
-  /* 年份切换后，按当前显示年份重算坐标并原地重绘 Y 轴与折线 */
+  /* 年份切换后，按当前显示年份重算纵轴与折线 */
   function seRedraw(chart, c, shownYears) {
     if (!chart || !c || !shownYears.length) return;
     var rg = seRange(c, shownYears);
@@ -595,14 +625,9 @@
     chart.setAttribute('data-vmin', vmin);
     chart.setAttribute('data-vmax', vmax);
     var X = function(i){ return SE_ML + i/365*(SE_W-SE_ML-SE_MR); };
-    var Y = function(v){ return SE_MT+(vmax-v)/(vmax-vmin)*(SE_H-SE_MT-SE_MB); };
-    var ylines = chart.querySelectorAll ? chart.querySelectorAll('.se-yline') : [];
-    var ylabels = chart.querySelectorAll ? chart.querySelectorAll('.se-ylabel') : [];
-    for (var gi=0; gi<=4; gi++) {
-      var vy=vmin+(vmax-vmin)*gi/4, py=Y(vy);
-      if (ylines[gi]) { ylines[gi].setAttribute('y1',py); ylines[gi].setAttribute('y2',py); }
-      if (ylabels[gi]) { ylabels[gi].setAttribute('y',py+8); ylabels[gi].textContent=seFmt(vy); }
-    }
+    var Y = function(v){ return SE_MT+(vmax-v)/(vmax-vmin)*((SE_H-SE_MB)-SE_MT); };
+    var yaxis = chart.querySelector ? chart.querySelector('.se-yaxis') : null;
+    if (yaxis) yaxis.innerHTML = seYAxisSvg(vmin, vmax);
     c.series.forEach(function(s) {
       var line = chart.querySelector ? chart.querySelector('.se-line[data-year="'+s.year+'"]') : null;
       if (!line) return;
@@ -644,7 +669,7 @@
       var ci=+chart.getAttribute("data-ci");
       var Y=function(v){
         var lo=+chart.getAttribute('data-vmin'), hi=+chart.getAttribute('data-vmax');
-        return SE_MT+(hi-v)/(hi-lo)*(SE_H-SE_MT-SE_MB);
+        return SE_MT+(hi-v)/(hi-lo)*((SE_H-SE_MB)-SE_MT);
       };
       function shownYears() {
         var a=[];
