@@ -712,8 +712,10 @@ body {
 /* ============================================================
  * 仓单/持仓季节性图（品种页内嵌模块）
  * ============================================================ */
-.se-chart { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border); }
-.se-chart:first-of-type { margin-top: 6px; border-top: none; padding-top: 0; }
+/* 同一品种的仓单量 / 持仓量两图并排一排；窄屏自动堆叠 */
+.se-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 24px; align-items: start; }
+.se-chart { min-width: 0; }
+@media (max-width: 1080px) { .se-row { grid-template-columns: 1fr; } }
 .se-chart-title { font-size: 13.5px; font-weight: 700; color: var(--text); margin-bottom: 6px; }
 .se-chart-title .se-unit { font-size: 11px; color: var(--text-3); font-weight: 400; margin-left: 6px; }
 /* 图例：模板 legendPos=t、9pt、tx1 灰(#595959)，横线 + 年份（保留按钮切换交互） */
