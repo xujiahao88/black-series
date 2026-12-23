@@ -576,7 +576,8 @@
       '<div class="card-head"><div class="card-title">仓单 / 持仓季节性图</div>'+
       '<span class="card-index">08</span>'+
       '<span class="badge neutral" style="margin-left:auto">Wind · 月-日叠加 · '+blk.charts.length+' 图</span></div>'+
-      '<div class="note-line">每条线代表一个年份（图例在上方，点年份按钮切换显示，默认近 5 年；纵轴自 0 起），鼠标悬停查看各年同期数值。</div>';
+      '<div class="note-line">每条线代表一个年份（图例在上方，点年份按钮切换显示，默认近 5 年；纵轴自 0 起），鼠标悬停查看各年同期数值。</div>'+
+    '<div class="se-row">';
     blk.charts.forEach(function(c, ci) {
       var yrs = c.series.map(function(s){ return s.year; });
       var def = yrs.slice(-5);
@@ -612,7 +613,7 @@
         '<div class="se-box">'+svgs.join("")+'<div class="se-tip"></div></div>'+
         seTable(c)+'</div>';
     });
-    html += '</div>';
+    html += '</div></div>';
     return html;
   }
 
