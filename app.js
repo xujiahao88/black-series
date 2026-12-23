@@ -468,8 +468,8 @@
   /* ============================================================
    * 仓单 / 持仓季节性图（数据来自 seasonal.js → window.SEASONAL_DATA）
    * 格式严格对齐「季节性图模板.xlsx」的 chart1.xml：
-   *   横轴 dateAx：m"月"（1月~12月）、majorUnit=1月、刻度朝外(out)、竖网格线0.75pt、标签-45°
-   *   纵轴 valAx：min=0、General、刻度朝内(in)、无横网格线
+   *   横轴 dateAx：m"月"（1月~12月）、majorUnit=1月、刻度朝外(out)、无网格线、标签rot=-45°、轴线/标签#002060楷体8pt
+   *   纵轴 valAx：min=0、General、整齐步长(5~6段)、刻度朝内(in)、无横网格线、轴线/标签#002060楷体8pt
    *   绘图区 inner manualLayout：x=11.84% y=14.03% w=83.59% h=74.30%
    *   图例置顶(t) 9pt；折线 1pt(12700EMU) cap=rnd、marker=none、smooth=0、空值断开
    *   配色沿用用户指定的「距今从近到远」5色；图幅 8.5×5.5cm（850:550）
@@ -511,13 +511,13 @@
     for (var m=1;m<=12;m++){ if (idx<cum[m]) return m+"月"; }
     return "12月";
   }
-  /* Excel 自动刻度的整齐上界：5~6 个刻度，min 恒为 0 */
-  function seNiceMax(maxV) {
-    if (!isFinite(maxV) || maxV <= 0) return 1;
-    var raw = maxV / 5, exp = Math.floor(Math.log10(raw)), pow = Math.pow(10, exp), f = raw / pow;
+  /* Excel 自动刻度：整齐步长(1/2/2.5/5/10×10^k)，约 5~6 段，min 恒为 0 */
+  function seScale(maxV) {
+    if (!isFinite(maxV) || maxV <= 0) return { hi: 1, step: 0.2 };
+    var raw = maxV / 6, exp = Math.floor(Math.log10(raw)), pow = Math.pow(10, exp), f = raw / pow;
     var nf = f <= 1 ? 1 : (f <= 2 ? 2 : (f <= 2.5 ? 2.5 : (f <= 5 ? 5 : 10)));
     var step = nf * pow;
-    return Math.ceil(maxV / step) * step;
+    return { hi: Math.ceil(maxV / step) * step, step: step };
   }
   function seTable(c) {
     var l = c.latest;
@@ -536,22 +536,22 @@
       if (years.indexOf(s.year) < 0) return;
       s.data.forEach(function(v) { if (v !== null && v !== undefined && !isNaN(v) && v > mx) mx = v; });
     });
-    return { lo: 0, hi: seNiceMax(mx) };
+    var sc = seScale(mx);
+    return { lo: 0, hi: sc.hi, step: sc.step };
   }
-  /* 纵轴刻度 + 轴线（模板：min=0、刻度朝内、无水平网格线） */
-  function seYAxisSvg(vmin, vmax) {
+  /* 纵轴刻度 + 轴线（模板：min=0、整齐步长、刻度朝内、无水平网格线、#002060） */
+  function seYAxisSvg(vmin, vmax, step) {
     var out = [];
-    var bottom = SE_H - SE_MB, right = SE_W - SE_MR;
+    var bottom = SE_H - SE_MB;
     out.push('<line class="se-axisline" x1="'+SE_ML+'" y1="'+SE_MT+'" x2="'+SE_ML+'" y2="'+bottom+'"/>');
-    for (var gi=0; gi<=5; gi++) {
-      var vy = vmin + (vmax - vmin) * gi / 5;
+    for (var vy=vmin; vy<=vmax + step*1e-6; vy += step) {
       var py = SE_MT + (vmax - vy) / (vmax - vmin) * (bottom - SE_MT);
       out.push('<line class="se-ytick" x1="'+SE_ML+'" y1="'+py+'" x2="'+(SE_ML+7)+'" y2="'+py+'"/>');
       out.push('<text class="se-axis se-ylabel" x="'+(SE_ML-10)+'" y="'+(py+9)+'" text-anchor="end">'+seAxisFmt(vy)+'</text>');
     }
     return out.join("");
   }
-  /* 横轴（模板 dateAx：m"月"、每月主刻度朝外、竖网格线、标签 -45°） */
+  /* 横轴（模板 dateAx：m"月"、每月主刻度朝外、无网格线、标签 rot=-45°、#002060） */
   function seXAxisSvg() {
     var out = [];
     var bottom = SE_H - SE_MB, right = SE_W - SE_MR;
@@ -559,9 +559,9 @@
     var mcum=[0,31,59,90,120,151,181,212,243,273,304,334];
     for (var m=1;m<=12;m++) {
       var px = X(mcum[m-1]);
-      out.push('<line class="se-vgrid" x1="'+px+'" y1="'+SE_MT+'" x2="'+px+'" y2="'+bottom+'"/>');
+      var ax = px - 4, ay = bottom + 13;
       out.push('<line class="se-xtick" x1="'+px+'" y1="'+bottom+'" x2="'+px+'" y2="'+(bottom+7)+'"/>');
-      out.push('<text class="se-axis se-xlabel" transform="rotate(45 '+px+' '+(bottom+12)+')" x="'+px+'" y="'+(bottom+12)+'" text-anchor="start">'+m+'月</text>');
+      out.push('<text class="se-axis se-xlabel" transform="rotate(-45 '+ax+' '+ay+')" x="'+ax+'" y="'+ay+'" text-anchor="end">'+m+'月</text>');
     }
     out.push('<line class="se-axisline" x1="'+SE_ML+'" y1="'+bottom+'" x2="'+right+'" y2="'+bottom+'"/>');
     return out.join("");
@@ -582,12 +582,12 @@
       var def = yrs.slice(-5);
       var rg = seRange(c, def);
       if (!rg) return;
-      var vmin = rg.lo, vmax = rg.hi;
+      var vmin = rg.lo, vmax = rg.hi, vstep = rg.step;
       var X = function(i){ return SE_ML + i/365*(SE_W-SE_ML-SE_MR); };
       var Y = function(v){ return SE_MT+(vmax-v)/(vmax-vmin)*((SE_H-SE_MB)-SE_MT); };
       var svgs = ['<svg class="se-svg" viewBox="0 0 '+SE_W+' '+SE_H+'" preserveAspectRatio="none">'];
       svgs.push(seXAxisSvg());
-      svgs.push('<g class="se-yaxis">'+seYAxisSvg(vmin, vmax)+'</g>');
+      svgs.push('<g class="se-yaxis">'+seYAxisSvg(vmin, vmax, vstep)+'</g>');
       c.series.forEach(function(s) {
         var pts=[];
         s.data.forEach(function(v,i){ if(v!==null&&v!==undefined&&!isNaN(v)) pts.push(X(i)+","+Y(v)); });
@@ -621,13 +621,13 @@
     if (!chart || !c || !shownYears.length) return;
     var rg = seRange(c, shownYears);
     if (!rg) return;
-    var vmin=rg.lo, vmax=rg.hi;
+    var vmin=rg.lo, vmax=rg.hi, vstep=rg.step;
     chart.setAttribute('data-vmin', vmin);
     chart.setAttribute('data-vmax', vmax);
     var X = function(i){ return SE_ML + i/365*(SE_W-SE_ML-SE_MR); };
     var Y = function(v){ return SE_MT+(vmax-v)/(vmax-vmin)*((SE_H-SE_MB)-SE_MT); };
     var yaxis = chart.querySelector ? chart.querySelector('.se-yaxis') : null;
-    if (yaxis) yaxis.innerHTML = seYAxisSvg(vmin, vmax);
+    if (yaxis) yaxis.innerHTML = seYAxisSvg(vmin, vmax, vstep);
     c.series.forEach(function(s) {
       var line = chart.querySelector ? chart.querySelector('.se-line[data-year="'+s.year+'"]') : null;
       if (!line) return;
