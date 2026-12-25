@@ -611,7 +611,7 @@
       mod: "spread", id: "s-spread", index: "09",
       title: "月间价差季节性图",
       badge: "Wind · 钢联 · 月-日叠加 · ",
-      note: "价差 = 近月合约 − 远月合约（元/吨）；横轴为该价差对应交割合约对的交易季（如 5-9 为上年9月~当年4月底），每条线代表同一对合约的一个交割年度（点年份按钮切换显示，默认近 5 年；纵轴含 0 基准线），鼠标悬停查看各年同期数值。",
+      note: "价差 = 近月合约 − 远月合约（元/吨）；横轴为该价差对应交割合约对的交易季（起点=远月交割月次月1日，如 1-5 从6/1、5-9 从10/1、9-1 从2/1），每条线代表同一对合约的一个交割年度（点年份按钮切换显示，默认近 5 年；纵轴含 0 基准线），鼠标悬停查看各年同期数值。",
       signed: true
     });
   }
@@ -752,27 +752,30 @@
         var ratio=(e.clientX-r.left)/r.width;
         var svgx=ratio*SE_W;
         var idx=Math.max(0,Math.min(N,Math.round((svgx-SE_ML)/(SE_W-SE_ML-SE_MR)*N)));
-        if (!hasVal(idx)) {
-          var found=-1;
-          for (var d=1; d<=7 && found<0; d++) {
-            if (idx-d>=0 && hasVal(idx-d)) { found=idx-d; break; }
-            if (idx+d<=N && hasVal(idx+d)) { found=idx+d; break; }
-          }
-          if (found>=0) idx=found;
-        }
         var px=SE_ML+idx/N*(SE_W-SE_ML-SE_MR);
         hover.setAttribute("x1",px); hover.setAttribute("x2",px); hover.style.display="";
         var rows=[], dotsHtml="";
+        var R=12; /* 逐条折线各自吸附到最近有效交易日（覆盖国庆等连续休市） */
         if (blk && blk.charts[ci]) {
           var shown=shownYears();
           blk.charts[ci].series.forEach(function(s) {
             if (shown.indexOf(s.year)<0) return;
             var line=chart.querySelector('.se-line[data-year="'+s.year+'"]');
             if (!line || line.style.display==="none") return;
-            var v=s.data[idx];
-            if (v===null||v===undefined||isNaN(v)) return;
-            rows.push('<div class="se-tip-row"><span><span class="se-dot" style="background:'+seColor(s.year, cbase)+'"></span>'+s.year+'</span><span>'+seFmt(v)+'</span></div>');
-            dotsHtml += '<circle class="se-dotpt" cx="'+px+'" cy="'+Y(v)+'" r="5" fill="'+seColor(s.year, cbase)+'"/>';
+            var best=-1, bd=1e9;
+            for (var j=Math.max(0,idx-R); j<=Math.min(N,idx+R); j++) {
+              var vv=s.data[j];
+              if (vv===null||vv===undefined||isNaN(vv)) continue;
+              var dj=Math.abs(j-idx);
+              if (dj<bd) { bd=dj; best=j; }
+            }
+            if (best<0) return;
+            var v=s.data[best];
+            var dpx=SE_ML+best/N*(SE_W-SE_ML-SE_MR);
+            var dlab=(ax&&best!==idx) ? ax[best].replace("-","/") : "";
+            var tag=dlab ? '<span style="color:#999;font-size:10px;margin-left:4px">'+dlab+'</span>' : "";
+            rows.push('<div class="se-tip-row"><span><span class="se-dot" style="background:'+seColor(s.year, cbase)+'"></span>'+s.year+tag+'</span><span>'+seFmt(v)+'</span></div>');
+            dotsHtml += '<circle class="se-dotpt" cx="'+dpx+'" cy="'+Y(v)+'" r="5" fill="'+seColor(s.year, cbase)+'"/>';
           });
         }
         dots.innerHTML=dotsHtml;
