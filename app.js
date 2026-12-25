@@ -593,7 +593,10 @@
       var mcum=[0,31,59,90,120,151,181,212,243,273,304,334];
       for (var m=1;m<=12;m++) tickAt(mcum[m-1], m+"月");
     }
-    out.push('<line class="se-axisline" x1="'+SE_ML+'" y1="'+bottom+'" x2="'+right+'" y2="'+bottom+'"/>');
+    /* 价差图以 0 线为横轴（se-zero 实线），底部只留月份刻度标签，避免横线压住负值区 */
+    if (!(c && c.signed)) {
+      out.push('<line class="se-axisline" x1="'+SE_ML+'" y1="'+bottom+'" x2="'+right+'" y2="'+bottom+'"/>');
+    }
     return out.join("");
   }
 
@@ -611,7 +614,7 @@
       mod: "spread", id: "s-spread", index: "09",
       title: "月间价差季节性图",
       badge: "Wind · 钢联 · 月-日叠加 · ",
-      note: "价差 = 近月合约 − 远月合约（元/吨）；横轴为该价差对应交割合约对的交易季（起点=远月交割月次月1日，如 1-5 从6/1、5-9 从10/1、9-1 从2/1），每条线代表同一对合约的一个交割年度（点年份按钮切换显示，默认近 5 年；纵轴含 0 基准线），鼠标悬停查看各年同期数值。",
+      note: "价差 = 近月合约 − 远月合约（元/吨）；横轴为该价差对应交割合约对的交易季（起点=远月交割月次月1日，如 1-5 从6/1、5-9 从10/1、9-1 从2/1），每条线代表同一对合约的一个交割年度（点年份按钮切换显示，默认近 5 年；0 线为横轴，正负分列两侧），鼠标悬停查看各年同期数值。",
       signed: true
     });
   }
@@ -752,10 +755,8 @@
         var ratio=(e.clientX-r.left)/r.width;
         var svgx=ratio*SE_W;
         var idx=Math.max(0,Math.min(N,Math.round((svgx-SE_ML)/(SE_W-SE_ML-SE_MR)*N)));
-        var px=SE_ML+idx/N*(SE_W-SE_ML-SE_MR);
-        hover.setAttribute("x1",px); hover.setAttribute("x2",px); hover.style.display="";
-        var rows=[], dotsHtml="";
-        var R=12; /* 逐条折线各自吸附到最近有效交易日（覆盖国庆等连续休市） */
+        var R=20; /* 逐条折线各自吸附到最近有效交易日（覆盖国庆/春节等连续休市） */
+        var rows=[], dotsHtml="", picks=[];
         if (blk && blk.charts[ci]) {
           var shown=shownYears();
           blk.charts[ci].series.forEach(function(s) {
@@ -769,8 +770,18 @@
               var dj=Math.abs(j-idx);
               if (dj<bd) { bd=dj; best=j; }
             }
+            /* 极端长假或边界：退一步在整条序列内找离鼠标最近的有效点 */
+            if (best<0) {
+              for (var k=0; k<=N; k++) {
+                var v2=s.data[k];
+                if (v2===null||v2===undefined||isNaN(v2)) continue;
+                var dk=Math.abs(k-idx);
+                if (dk<bd) { bd=dk; best=k; }
+              }
+            }
             if (best<0) return;
             var v=s.data[best];
+            picks.push(best);
             var dpx=SE_ML+best/N*(SE_W-SE_ML-SE_MR);
             var dlab=(ax&&best!==idx) ? ax[best].replace("-","/") : "";
             var tag=dlab ? '<span style="color:#999;font-size:10px;margin-left:4px">'+dlab+'</span>' : "";
@@ -778,9 +789,14 @@
             dotsHtml += '<circle class="se-dotpt" cx="'+dpx+'" cy="'+Y(v)+'" r="5" fill="'+seColor(s.year, cbase)+'"/>';
           });
         }
+        /* 竖线与标题日期锚定到各年吸附点的中位交易日，保证「日期↔数值」一致 */
+        var anchor=idx;
+        if (picks.length) { picks.sort(function(x,y){return x-y;}); anchor=picks[Math.floor(picks.length/2)]; }
+        var px=SE_ML+anchor/N*(SE_W-SE_ML-SE_MR);
+        hover.setAttribute("x1",px); hover.setAttribute("x2",px); hover.style.display="";
         dots.innerHTML=dotsHtml;
-        var axis = ax ? ax[idx] : null;
-        tip.innerHTML='<div class="se-tip-d">'+(axis?axis.replace("-","/"):seMonth(idx))+'</div>'+(rows.join("")||'<div style="color:#bbb">无数据</div>');
+        var axis = ax ? ax[anchor] : null;
+        tip.innerHTML='<div class="se-tip-d">'+(axis?axis.replace("-","/"):seMonth(anchor))+'</div>'+(rows.join("")||'<div style="color:#bbb">无数据</div>');
         tip.classList.add("show");
         var left=Math.min(Math.max(e.clientX-r.left+12,0), r.width-140);
         tip.style.left=left+"px"; tip.style.top="6px";
