@@ -302,6 +302,7 @@
           <span class="badge neutral" style="margin-left:auto">${badge}</span>
         </div>
         <table class="table">${rows}</table>
+        ${alloySection(p, key)}
       </div>`;
     }
 
@@ -348,6 +349,7 @@
         </div>
         ${R ? priceBar(p, R) : ""}
         <table class="table">${priceRows}</table>
+        ${alloySection(p,"basis")}
       </div>
       ${seasonalSection(p)}
       ${spreadSection(p)}
@@ -554,27 +556,37 @@
       '</tr></tbody></table>';
   }
   /* 纵轴：warrant 恒 min=0 取整齐上界；spread 含负值，覆盖 min~max 且必含 0 刻度 */
-  function seRange(c, years, signed) {
-    var mx = 0, mn = 0;
+  function seRange(c, years, signed, adaptive) {
+    var mx = 0, mn = 0, dmin = Infinity, dmax = -Infinity;
     c.series.forEach(function(s) {
       if (years.indexOf(s.year) < 0) return;
       s.data.forEach(function(v) {
         if (v === null || v === undefined || isNaN(v)) return;
         if (v > mx) mx = v;
         if (signed && v < mn) mn = v;
+        if (v < dmin) dmin = v;
+        if (v > dmax) dmax = v;
       });
     });
-    if (!signed) {
+    if (!signed && !adaptive) {
       var sc = seScale(mx);
       return { lo: 0, hi: sc.hi, step: sc.step };
     }
-    var span = Math.max(Math.abs(mn), Math.abs(mx), 1);
-    var sc2 = seScale(span);
-    var step = sc2.step;
-    var lo = Math.floor(mn / step) * step;
-    var hi = Math.ceil(mx / step) * step;
-    if (hi <= lo) hi = lo + step;
-    return { lo: lo, hi: hi, step: step };
+    if (!signed && adaptive) {
+      var span = Math.max(dmax - dmin, Math.abs(dmax) * 0.02, 1e-6);
+      var step = seScale(span).step;
+      var lo = Math.floor(dmin / step) * step;
+      var hi = Math.ceil(dmax / step) * step;
+      if (hi <= lo) hi = lo + step;
+      return { lo: lo, hi: hi, step: step };
+    }
+    var span2 = Math.max(Math.abs(mn), Math.abs(mx), 1e-6);
+    var sc2 = seScale(span2);
+    var step2 = sc2.step;
+    var lo2 = Math.floor(mn / step2) * step2;
+    var hi2 = Math.ceil(mx / step2) * step2;
+    if (hi2 <= lo2) hi2 = lo2 + step2;
+    return { lo: lo2, hi: hi2, step: step2 };
   }
   /* 纵轴刻度 + 轴线（模板：min=0、整齐步长、刻度朝内、无水平网格线、#002060；价差额外画 0 基准线） */
   function seYAxisSvg(vmin, vmax, step, signed) {
@@ -640,23 +652,29 @@
     if (!blk || !blk.charts || !blk.charts.length) return "";
     var mod = cfg.mod, signed = cfg.signed;
     var cbase = (mod === 'spread') ? seSpreadBaseYear() : seBaseYear();
-    var html = '<div class="card section-anchor" id="'+cfg.id+'">'+
+    var items = cfg.items || blk.charts.map(function(c, idx){ return { c: c, idx: idx }; });
+    if (!items.length) return "";
+    var html = cfg.inline ? '<div class="se-row">' :
+      ('<div class="card section-anchor" id="'+cfg.id+'">'+
       '<div class="card-head"><div class="card-title">'+cfg.title+'</div>'+
       '<span class="card-index">'+cfg.index+'</span>'+
-      '<span class="badge neutral" style="margin-left:auto">'+cfg.badge+blk.charts.length+' 图</span></div>'+
+      '<span class="badge neutral" style="margin-left:auto">'+cfg.badge+items.length+' 图</span></div>'+
       '<div class="note-line">'+cfg.note+'</div>'+
-      '<div class="se-row">';
-    blk.charts.forEach(function(c, ci) {
+      '<div class="se-row">');
+    items.forEach(function(it) {
+      var c = it.c, ci = it.idx;
+      var cs = (c.signed !== undefined) ? !!c.signed : signed;
       var yrs = c.series.map(function(s){ return s.year; });
       var def = yrs.slice(-5);
-      var rg = seRange(c, def, signed);
+      var adaptive = (mod === 'alloy' && !cs);
+      var rg = seRange(c, def, cs, adaptive);
       var vmin = rg.lo, vmax = rg.hi, vstep = rg.step;
       var ax = c.axis || blk.axis, N = ax.length - 1;
       var X = function(i){ return SE_ML + i/N*(SE_W-SE_ML-SE_MR); };
       var Y = function(v){ return SE_MT+(vmax-v)/(vmax-vmin)*((SE_H-SE_MB)-SE_MT); };
       var svgs = ['<svg class="se-svg" viewBox="0 0 '+SE_W+' '+SE_H+'" preserveAspectRatio="none">'];
       svgs.push(seXAxisSvg(c));
-      svgs.push('<g class="se-yaxis">'+seYAxisSvg(vmin, vmax, vstep, signed)+'</g>');
+      svgs.push('<g class="se-yaxis">'+seYAxisSvg(vmin, vmax, vstep, cs)+'</g>');
       c.series.forEach(function(s) {
         var pts=[];
         s.data.forEach(function(v,i){ if(v!==null&&v!==undefined&&!isNaN(v)) pts.push(X(i)+","+Y(v)); });
@@ -675,20 +693,37 @@
         return '<button class="se-ybtn '+(on?"on":"")+'" data-mod="'+mod+'" data-ci="'+ci+'" data-year="'+yr+'">'+
           '<span class="se-dot" style="background:'+seColor(yr, cbase)+(on?"":";opacity:.3")+'"></span>'+yr+'</button>';
       }).join("");
-      html += '<div class="se-chart" data-mod="'+mod+'" data-signed="'+(signed?"1":"0")+'" data-ci="'+ci+'" data-vmin="'+vmin+'" data-vmax="'+vmax+'" data-base="'+cbase+'">'+
+      html += '<div class="se-chart" data-mod="'+mod+'" data-signed="'+(cs?"1":"0")+'" data-adaptive="'+(adaptive?"1":"0")+'" data-ci="'+ci+'" data-vmin="'+vmin+'" data-vmax="'+vmax+'" data-base="'+cbase+'">'+
         '<div class="se-chart-title">'+esc(c.title)+' <span class="se-unit">'+esc(c.unit)+'</span></div>'+
         '<div class="se-years">'+btns+'</div>'+
         '<div class="se-box">'+svgs.join("")+'<div class="se-tip"></div></div>'+
         seTable(c)+'</div>';
     });
-    html += '</div></div>';
+    html += cfg.inline ? '</div>' : '</div></div>';
     return html;
   }
+  /* 铁合金季节性图嵌入对应左侧目录分区（数据来自 alloy.js → window.ALLOY_DATA） */
+  function alloySection(p, group) {
+    var AD = window.ALLOY_DATA;
+    if (!AD || !AD[p.id] || !AD[p.id].charts) return "";
+    var items = [];
+    AD[p.id].charts.forEach(function(c, idx) { if (c.group === group) items.push({ c: c, idx: idx }); });
+    if (!items.length) return "";
+    var title = (group === "profit" ? "成本与利润" : "价格基差仓单持仓") + " · 季节性图";
+    var note = "数据来源 Mysteel · 铁合金.xlsx（指标参考铁合金早报），日频 2020-2026，每条线代表一个年份（点年份按钮切换，默认近 5 年），鼠标悬停查看各年同期数值。";
+    return '<div class="sub-block alloy-block">'+
+      '<div class="sub-block-title">'+title+' <span class="sub-block-note">'+items.length+' 图 · 钢联日度</span></div>'+
+      '<div class="note-line">'+note+'</div>'+
+      seSection(p, AD, { mod:"alloy", inline:true, items:items, signed:false })+
+      '</div>';
+  }
+
 
   /* 年份切换后，按当前显示年份重算纵轴与折线 */
   function seRedraw(chart, c, shownYears, signed) {
     if (!chart || !c || !shownYears.length) return;
-    var rg = seRange(c, shownYears, signed);
+    var adaptive = chart && chart.getAttribute && chart.getAttribute('data-adaptive') === '1';
+    var rg = seRange(c, shownYears, signed, adaptive);
     if (!rg) return;
     var vmin=rg.lo, vmax=rg.hi, vstep=rg.step;
     chart.setAttribute('data-vmin', vmin);
@@ -710,7 +745,7 @@
   function bindSeasonal() {
     if (!document.querySelectorAll) return;
     var route = (typeof location!=="undefined" && location.hash||"").replace("#/","");
-    var DATASETS = { warrant: window.SEASONAL_DATA, spread: window.SPREAD_DATA };
+    var DATASETS = { warrant: window.SEASONAL_DATA, spread: window.SPREAD_DATA, alloy: window.ALLOY_DATA };
     function blkOf(mod) {
       var SD = DATASETS[mod];
       return (SD && SD[route]) ? SD[route] : null;
