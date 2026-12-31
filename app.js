@@ -710,7 +710,7 @@
     AD[p.id].charts.forEach(function(c, idx) { if (c.group === group) items.push({ c: c, idx: idx }); });
     if (!items.length) return "";
     var title = (group === "profit" ? "成本与利润" : "价格基差仓单持仓") + " · 季节性图";
-    var note = "数据来源 Mysteel · 铁合金.xlsx（指标参考铁合金早报），日频 2020-2026，每条线代表一个年份（点年份按钮切换，默认近 5 年），鼠标悬停查看各年同期数值。";
+    var note = "数据来源 Mysteel · 铁合金.xlsx（指标参考铁合金早报），日频近 5 年 2022-2026，每条线代表一个年份（点年份按钮切换，默认全显），鼠标悬停查看各年同期数值。";
     return '<div class="sub-block alloy-block">'+
       '<div class="sub-block-title">'+title+' <span class="sub-block-note">'+items.length+' 图 · 钢联日度</span></div>'+
       '<div class="note-line">'+note+'</div>'+
