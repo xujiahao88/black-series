@@ -30,6 +30,18 @@
     { id: "seasonal", name: "仓单/持仓季节性图", index: "08" }
   ];
 
+  /* 左侧每个品种下的二级目录（数据版按客观板块映射，不含主观内容） */
+  const SUB_NAV = [
+    { key: "core",      name: "核心逻辑判断",     scroll: "price" },
+    { key: "news",      name: "市场信息",         scroll: "facts" },
+    { key: "basis",     name: "价格基差仓单持仓", scroll: "price" },
+    { key: "tech",      name: "技术分析",         scroll: "price" },
+    { key: "profit",    name: "成本与利润",       scroll: "profit" },
+    { key: "supply",    name: "供给",             scroll: "supply" },
+    { key: "demand",    name: "需求",             scroll: "demand" },
+    { key: "inventory", name: "库存",             scroll: "inventory" }
+  ];
+
   /* 外部数据源链接：从工作台一键跳转至原始站点（不抓取、不内嵌数据） */
   const SOURCE_LINKS = {
     iron: [{ name: "铁矿周度图表 · iron-ore-charts", url: "https://iron-ore-charts.pages.dev/" }],
@@ -95,9 +107,14 @@
 
     D.products.forEach((p) => {
       const t = tone(p.chg);
+      let subs = "";
+      SUB_NAV.forEach((s) => {
+        subs += `<div class="nav-sub" data-route="${esc(p.id)}" data-scroll="${s.scroll}">${esc(s.name)}</div>`;
+      });
       html += `<div class="nav-item" data-route="${esc(p.id)}">
         ${esc(p.name)}<span class="nav-price ${t}">${esc(p.price)}</span>
-      </div>`;
+      </div>
+      <div class="nav-subs">${subs}</div>`;
     });
 
     html += `</div>
@@ -122,6 +139,9 @@
 
     document.querySelectorAll(".nav-item").forEach((el) => {
       el.addEventListener("click", () => go(el.dataset.route));
+    });
+    document.querySelectorAll(".nav-sub").forEach((el) => {
+      el.addEventListener("click", () => navTo(el.dataset.route, el.dataset.scroll));
     });
     $("btnUpdate").addEventListener("click", openUpdatePanel);
     markCustom();
@@ -848,6 +868,14 @@
    * ============================================================ */
   let current = "";
 
+  /* 左侧二级目录跳转：切到品种页后滚动到对应板块 */
+  function navTo(route, scroll) {
+    go(route);
+    const target = document.getElementById("s-" + scroll)
+                || document.getElementById("m-" + scroll);
+    if (target) setTimeout(() => target.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+  }
+
   function go(route) {
     current = route;
     document.querySelectorAll(".nav-item").forEach((el) => {
@@ -868,7 +896,7 @@
 
   function bindTableRoutes() {
     document.querySelectorAll("[data-route]").forEach((el) => {
-      if (el.classList.contains("nav-item")) return;
+      if (el.classList.contains("nav-item") || el.classList.contains("nav-sub")) return;
       el.addEventListener("click", () => go(el.dataset.route));
     });
   }
