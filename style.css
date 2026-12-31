@@ -753,3 +753,43 @@ svg.se-svg { width: 8.5cm; height: 5.5cm; max-width: 100%; display: block; margi
 .se-table td:first-child { text-align: left; color: var(--text-2); }
 .se-table tr:last-child td { border-bottom: none; }
 .se-big { font-size: 14px; font-weight: 700; color: var(--text); }
+
+/* ===== 品种二级目录（左侧各品种下 8 目录） ===== */
+.nav-subs {
+  padding: 2px 0 8px 0;
+  border-left: 2px solid var(--border);
+  margin-left: 20px;
+}
+.nav-sub {
+  padding: 4px 12px 4px 16px;
+  font-size: 11.5px;
+  color: var(--text-3);
+  cursor: pointer;
+  transition: background .12s, color .12s;
+  user-select: none;
+  line-height: 1.45;
+}
+.nav-sub:hover { background: var(--card-alt); color: var(--accent); }
+.nav-item.active + .nav-subs { border-left-color: var(--accent-line); }
+.nav-item.active + .nav-subs .nav-sub { color: var(--text-2); }
+
+/* ===== 核心逻辑判断内嵌分块（多空头/策略/情景推演） ===== */
+.sub-block {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+.sub-block-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+  margin-bottom: 10px;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.sub-block-note {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--text-3);
+}
