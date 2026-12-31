@@ -291,28 +291,19 @@
     const t = tone(p.chg);
     const R = RANGES[p.id] || null;
 
-    const chips = SECTIONS
-      .map((s) => `<div class="chip" data-scroll="${s.id}">${esc(s.name)}</div>`).join("");
-
-    /* 五维数据块 */
-    const dims = ["supply", "demand", "inventory", "profit"].map((key, i) => {
+    /* 客观数据块（按左侧目录顺序分区：成本与利润 / 供给 / 需求 / 库存） */
+    function dimCard(key, name, code, badge) {
       const blk = p[key];
-      if (!blk || !blk.rows || !blk.rows.length) return "";
-      const meta = [
-        { code: "02", name: "供给端" }, { code: "03", name: "需求端" },
-        { code: "04", name: "库存" },   { code: "05", name: "利润与成本" }
-      ][i];
-      const rows = blk.rows.map((r) =>
+      const rows = (blk && blk.rows || []).map((r) =>
         `<tr><td>${esc(r.k)}</td><td>${esc(r.v)}</td><td>${esc(r.d)}</td></tr>`).join("");
-      return `
-        <div class="card section-anchor" id="s-${key}">
-          <div class="card-head"><div class="card-title">${meta.name}</div>
-            <span class="card-index">${meta.code}</span>
-            <span class="badge neutral" style="margin-left:auto">${blk.rows.length} 项</span>
-          </div>
-          <table class="table">${rows}</table>
-        </div>`;
-    }).join("");
+      return `<div class="card section-anchor" id="s-${key}">
+        <div class="card-head"><div class="card-title">${name}</div>
+          <span class="card-index">${code}</span>
+          <span class="badge neutral" style="margin-left:auto">${badge}</span>
+        </div>
+        <table class="table">${rows}</table>
+      </div>`;
+    }
 
     /* 价格与基差 */
     const priceRows = (p.pricing && p.pricing.rows || []).map((r) =>
@@ -339,30 +330,34 @@
         </div>
       </div>
 
-      <div class="chipbar">${chips}</div>
-
-      <div class="card section-anchor" id="s-price">
-        <div class="card-head"><div class="card-title">价格与基差</div>
-          <span class="card-index">01</span>
-          <span class="badge neutral" style="margin-left:auto">${(p.pricing.rows || []).length} 项</span>
-        </div>
-        ${R ? priceBar(p, R) : ""}
-        <table class="table">${priceRows}</table>
-      </div>
-
-      ${dims}
-
+      <!-- 02 市场信息 -->
       <div class="card section-anchor" id="s-facts">
-        <div class="card-head"><div class="card-title">已核实消息</div>
-          <span class="card-index">06</span>
+        <div class="card-head"><div class="card-title">市场信息 · 已核实消息</div>
+          <span class="card-index">02</span>
           <span class="badge accent" style="margin-left:auto">仅收录公开证实信息</span>
         </div>
         <div class="note-line">本模块仅列示已由公开渠道证实的信息，不含市场传闻与未经落地的预期。</div>
         ${factsHtml}
       </div>
 
+      <!-- 03 价格基差仓单持仓 -->
+      <div class="card section-anchor" id="s-price">
+        <div class="card-head"><div class="card-title">价格基差仓单持仓 · 价格与基差</div>
+          <span class="card-index">03</span>
+          <span class="badge neutral" style="margin-left:auto">${(p.pricing.rows || []).length} 项</span>
+        </div>
+        ${R ? priceBar(p, R) : ""}
+        <table class="table">${priceRows}</table>
+      </div>
       ${seasonalSection(p)}
       ${spreadSection(p)}
+
+      <!-- 05 成本与利润 / 06 供给 / 07 需求 / 08 库存 -->
+      ${dimCard("profit", "成本与利润", "05", "成本线 / 利润分布")}
+      ${dimCard("supply", "供给", "06", "产能 / 开工 / 发运")}
+      ${dimCard("demand", "需求", "07", "消费 / 成交 / 订单")}
+      ${dimCard("inventory", "库存", "08", "厂库 / 港口 / 社会库存")}
+
       ${srcLinkCard(p)}
 
       <div class="disclaimer">${esc(D.meta.disclaimer)}</div>`;
